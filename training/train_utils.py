@@ -1,8 +1,10 @@
 # Ported from Fizgig (https://github.com/shootthesound/Fizgig) src/fizgig/training/train_utils.py
 # Copyright 2026 Peter Neill. Licensed under the Apache License, Version 2.0 (see THIRD_PARTY_NOTICES.md).
-# Changes for TagScribeR: the accelerate-based state helpers (Klein only) are dropped; the rest is unchanged.
+# Changes for TagScribeR: the accelerate-based state helpers (Klein only) are dropped; the rest is unchanged. From Fizgig 10:
+# one non-finite loss leaves the running average instead of turning it into nan for the rest of the run.
 """Training utilities: loss tracking, checkpoint naming, state-dir pruning, output-name validation."""
 import logging
+import math
 import os
 import re
 import shutil
@@ -24,6 +26,7 @@ class LossRecorder:
         self.loss_list: list[float] = []
         self.loss_total: float = 0.0
         self._empty: set[int] = set()
+        self._bad: set[int] = set()     # of those, the ones whose last loss was not a finite number
 
     def _grow(self, step: int) -> None:
         while len(self.loss_list) <= step:
@@ -32,6 +35,11 @@ class LossRecorder:
 
     def add(self, *, epoch: int, step: int, loss: float) -> None:
         self._grow(step)
+        if not math.isfinite(loss):
+            self.drop(step=step)
+            self._bad.add(step)
+            return
+        self._bad.discard(step)
         if step not in self._empty:
             self.loss_total -= self.loss_list[step]
         self._empty.discard(step)
@@ -50,7 +58,8 @@ class LossRecorder:
     def moving_average(self) -> float:
         n = len(self.loss_list) - len(self._empty)
         if n <= 0:
-            return 0.0
+            # nothing finite left and something non-finite seen: a run that has blown up says so, not 0
+            return float("nan") if self._bad else 0.0
         return self.loss_total / n
 
 

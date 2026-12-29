@@ -177,7 +177,7 @@ ANIMA = FamilyDescription(
     # the text encoder runs in fp32 and the T5 vocabulary is the Anima repo's (Fizgig 7.0.1): caches written before
     # are re-encoded once
     text_cache_rev="1",
-    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "automagic3"),
+    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "came", "automagic3"),
     network_types=("lora", "lokr"),
 
     sampling=(
@@ -228,6 +228,9 @@ ANIMA = FamilyDescription(
         # first is a first visit's preset
         ("◆ Character (rank 16, 1e-4)", _fizgig_preset(16, 1e-4, epochs=50)),
         ("◆ Style (rank 16, 5e-5)", _fizgig_preset(16, 5e-5)),
+        # Fizgig 10's Style: CAME at a fixed 5e-5. The preset above stays (not yet run on AMD hardware)
+        ("◆ Style, CAME optimizer (rank 16, 5e-5)", {**_fizgig_preset(16, 5e-5), "OPTIMIZER_TYPE": "came",
+                                                      "OPTIMIZER_ARGS": ""}),
         ("◆ Model card recipe (rank 32, 2e-5)", _fizgig_preset(32, 2e-5)),
         # Slider: Qwen's slider recipe (rank 8 since Fizgig 7.3.0, 2e-4, 30 epochs; FZ 8.7.1 families/anima.py:159-160);
         # "not yet measured on Anima" (Fizgig)

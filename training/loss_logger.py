@@ -25,6 +25,7 @@ and record the batch size so analysis can skip those.
 """
 import json
 import logging
+import math
 import os
 import time
 
@@ -445,6 +446,8 @@ class PerImageLossWatch:
             loss = float(loss)
             key = self._key_of(item_keys)
             self._epoch_now = max(self._epoch_now, int(epoch))   # drives the warm-up ramp
+            if not math.isfinite(loss):
+                return      # it would make its noise level's mean, and so every picture seen there, NaN
             self._records.append((key, int(epoch), b, loss))
             self._bsum[b] += loss
             self._bcnt[b] += 1

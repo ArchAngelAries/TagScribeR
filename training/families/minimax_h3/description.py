@@ -130,7 +130,7 @@ MINIMAX_H3 = FamilyDescription(
     train_memory={"int8": (((0.25, 22.1), (1.0, 22.4)), 0.39), "nf4": (((0.25, 13.5), (1.0, 13.7)), 0.0)},
     # Fizgig 7.0.1's Train tab offers its whole optimizer catalog; Automagic v3 is the presets' optimizer. Adam-family
     # optimizers get the old trainer's weight decay 1e-4 (bitsandbytes' default is 1e-2) and the 8-bit eps floor
-    optimizers=("automagic3", "adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon"),
+    optimizers=("automagic3", "adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "came"),
     optimizer_weight_decay=1e-4,
     optimizer_eps_floor_8bit=True,
     network_types=("lora", "lokr"),
@@ -175,6 +175,9 @@ MINIMAX_H3 = FamilyDescription(
         ("◆ Quick start (rank 8, 50 epochs)", _preset(8, 50)),
         ("◆ Balanced (rank 16, 60 epochs)", _preset(16, 60)),
         ("◆ Style (rank 8)", _preset(8, 50, clip_still=False)),
+        # Fizgig 10's Style: CAME at a fixed 5e-5. The preset above stays (not yet run on AMD hardware)
+        ("◆ Style, CAME optimizer (rank 8, 5e-5)", {**_preset(8, 50, clip_still=False, lr=5e-5, optimizer="came"),
+                                                     "OPTIMIZER_ARGS": ""}),
         # Slider (Fizgig, 3 Oct): rank 8 at 2e-4 for ~160 steps; a prompt smile slider at push 2 was clear by epoch 5
         # of 10 (16 practice pictures an epoch)
         ("◆ Slider (rank 8, 2e-4)", _preset(8, 16, clip_still=False, slider=True, lr=2e-4,

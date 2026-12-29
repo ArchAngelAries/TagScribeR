@@ -138,6 +138,11 @@ class FamilyDriver:
         block that has `_handles_checkpointing` directly, without its own checkpoint."""
         raise NotImplementedError
 
+    def use_spare_memory(self, dit, spare_bytes: int, precision: str = "") -> str:
+        """Let blocks keep their activations in `spare_bytes` of VRAM instead of being computed twice. Returns what the
+        log should say, "" when this family cannot (the default)."""
+        return ""
+
     def compile_blocks(self, dit, boundary: str = "inside", blocks_to_swap: int = 0, precision: str = "") -> int:
         """torch.compile the transformer blocks, in place, after every adapter has patched the forwards. `boundary`
         places the gradient checkpoint inside or outside the compiled region. Refuses (logs, runs eager) what it

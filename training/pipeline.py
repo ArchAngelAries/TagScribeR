@@ -863,6 +863,11 @@ def train_kwargs(desc, values: dict, run_dir: Path, models: dict, *, captioner: 
     if desc.identity_blocks and values.get("FAMILY_FAST_ID") and not (edit_on(desc, values) or
                                                                        slider_on(desc, values) or ft):
         kw["train_blocks"] = list(desc.identity_blocks)          # Fast Identity Mode (Fizgig --train_blocks)
+    if not (slider_on(desc, values) or ft):                      # TagScribeR's own (Krea 2)
+        if "KREA2_TRAIN_PART" in desc.family_options and values.get("KREA2_TRAIN_PART") == P.KREA2_PARTS[1]:
+            kw["train_blocks"] = [f"block_{i}" for i in range(desc.n_blocks // 2, desc.n_blocks)]
+        if "KREA2_SPARE_VRAM" in desc.family_options and values.get("KREA2_SPARE_VRAM"):
+            kw["spare_vram"] = True
     if slider_on(desc, values):                                  # Fizgig 7.0.1 launch.py's slider flags
         if desc.slider_ultra_blocks and values.get("FAMILY_SLIDER_ULTRA"):
             kw["train_blocks"] = list(desc.slider_ultra_blocks)

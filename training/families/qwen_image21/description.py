@@ -139,7 +139,7 @@ QWEN_IMAGE_21 = FamilyDescription(
     train_memory={"bf16": (((0.25, 14.9), (1.0, 19.0)), 0.44), "int8": (((0.25, 8.6), (1.0, 11.9)), 0.19),
                   "nf4": (((0.25, 6.0), (1.0, 9.5)), 0.0)},
     # Fizgig 7.0.1's Train tab offers its whole optimizer catalog for every family (optimizers.available_optimizers)
-    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "automagic3"),
+    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "came", "automagic3"),
     network_types=("lora", "lokr"),
     edit_training=True,             # one checkpoint for text-to-image and edits (up to 10 references)
     # the edited photo first, then up to 9 supporting references; the text encoder sees them all at the dataset's
@@ -220,6 +220,9 @@ QWEN_IMAGE_21 = FamilyDescription(
         # descent, where style overbakes. 1.5e-4 sits between flat 1e-4 (slow at rank 16) and the range that
         # overcooked rank 16. 30 epochs, every one saved: stop early or pick an epoch in LoRA Royale.
         ("◆ Style (rank 16, 1.5e-4)", _preset(16, lr=1.5e-4)),
+        # Fizgig 10's Style: CAME at a fixed 5e-5. The preset above stays (not yet run on AMD hardware)
+        ("◆ Style, CAME optimizer (rank 16, 5e-5)", {**_preset(16, lr=5e-5), "OPTIMIZER_TYPE": "came",
+                                                      "OPTIMIZER_ARGS": ""}),
         # Edit: Peter's proven recipe (29 Sep, 40-pair Sedona film grade, v6.6.0 demo) - Fast's rank 8 + Adaptive
         # 2e-4..4e-4, best at epoch 9. 12 epochs covers that with headroom; pick the epoch in LoRA Royale.
         ("◆ Edit pairs (rank 8, adaptive LR)", _preset(8, adaptive=("2e-4", "4e-4"), epochs=12, edit=True)),

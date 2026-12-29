@@ -29,6 +29,13 @@ FORMAT_VERSION = "1.0.0"
 LATENT_REV = "2"
 
 
+def release_between_pictures():
+    """On AMD (ROCm) hand the allocator's cache back after each picture (Fizgig #389): every picture is encoded at its own
+    bucket shape, AMD's convolutions keep a large work buffer per shape, and the pile spills to slow shared memory."""
+    if getattr(torch.version, "hip", None) and torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def _clean(t, what, key):
     t = t.detach().cpu().contiguous()
     if t.is_floating_point() and torch.isnan(t).any():
@@ -294,6 +301,7 @@ def run_latents(desc, driver, dataset, model_path, device, *, skip_existing=Fals
             # batch (Klein) (Fizgig 8.1.1 families/cache.py:184-187)
             ctrl = [driver.encode_images(vae, [c])[0] for c in (it.control_content or [])]
             save_latents(desc, it, z, ctrl)
+        release_between_pictures()
         done += len(batch)
         print(f"[cache] latents {done}/{len(todo)}", flush=True)
     del vae

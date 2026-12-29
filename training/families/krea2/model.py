@@ -272,8 +272,19 @@ class SingleStreamDiT(nn.Module):
         self.last = LastLayer(config.features, config.patch, config.channels)
         self.tproj = nn.Sequential(nn.GELU(approximate="tanh"), nn.Linear(config.features, config.features * 6))
         self.gradient_checkpointing = False
+        self.spare_bytes = 0            # TagScribeR: VRAM blocks may use to skip the second forward (blocks_to_keep)
         self.blocks_to_swap = 0
         self.offloader = None
+
+    # one block's activations per token and sample, measured with rank 8 on an RX 7900 XT (0.46 to 0.59 MB at 512 / 256 px)
+    KEEP_BYTES = 640_000
+
+    def blocks_to_keep(self, tokens: int) -> int:
+        """How many of the last blocks may keep their activations instead of being computed twice, for a sequence of
+        this many tokens (all samples together): what fits in spare_bytes."""
+        if self.spare_bytes <= 0 or self.blocks_to_swap:
+            return 0
+        return min(len(self.blocks), int(self.spare_bytes // (max(1, tokens) * self.KEEP_BYTES)))
 
     def enable_gradient_checkpointing(self, on: bool = True):
         self.gradient_checkpointing = on
@@ -349,6 +360,7 @@ class SingleStreamDiT(nn.Module):
 
         freqs = self.posemb(pos)
         blocks = list(self.blocks) if self.blocks_to_swap else None
+        kept_from = len(self.blocks) - self.blocks_to_keep(combined.shape[0] * combined.shape[1])
         for index, block in enumerate(self.blocks):
             if self.blocks_to_swap:
                 self.offloader.wait_for_block(index)
@@ -356,7 +368,7 @@ class SingleStreamDiT(nn.Module):
                 # torch.compile wraps blocks in a module that checkpoints itself, so the recompute is captured inside
                 # the compiled graph; checkpointing again here would nest it (Fizgig krea2/model.py)
                 combined = block(combined, tvec, freqs, attn_params)
-            elif torch.is_grad_enabled() and self.gradient_checkpointing:
+            elif torch.is_grad_enabled() and self.gradient_checkpointing and index < kept_from:
                 combined = torch.utils.checkpoint.checkpoint(block, combined, tvec, freqs, attn_params,
                                                              use_reentrant=False)
             else:

@@ -64,7 +64,7 @@ def test_description_is_valid_registered_and_fizgigs_facts(desc):
     assert desc.precisions == ("int8", "nf4", "bf16") and desc.auto_precisions == ("int8", "nf4")
     assert desc.train_memory == {"bf16": (((0.25, 15.1), (1.0, 15.1)), 0.211), "int8": (((0.25, 10.5), (1.0, 10.5)), 0.105),
                                  "nf4": (((0.25, 8.5), (1.0, 8.5)), 0.0)}
-    assert desc.optimizers == ("adamw", "adamw8bit", "muon") and desc.network_types == ("lora", "lokr")
+    assert desc.optimizers == ("adamw", "adamw8bit", "muon", "came") and desc.network_types == ("lora", "lokr")
     assert desc.ema_default == "0.98" and desc.slider_training and not desc.edit_training
     assert desc.compiles and desc.compile_boundary == "outside"
     assert desc.compile_payback_steps == {"bf16": 200, "int8": 200, "nf4": 400}
@@ -101,13 +101,14 @@ def test_model_files_follow_fizgig(desc):
     assert turbo.fetch_is_optional
 
 
-def test_five_presets_verbatim(desc):
+def test_presets_verbatim(desc):
     names = [n for n, _ in desc.presets]
     assert names == ["◆ Balanced (rank 32, 1e-4)", "◆ Quick start (rank 16, 0.25 MP)",
-                     "◆ Style (rank 16, 5e-5)", "◆ Slider (rank 8, 2e-4)",
+                     "◆ Style (rank 16, 5e-5)", "◆ Style, CAME optimizer (rank 16, 5e-5)", "◆ Slider (rank 8, 2e-4)",
                      "◆ Full fine-tune (1e-5)"]
     # (rank, lr, epochs, MP, EMA, slider, ft) - Fizgig 8.7.3 families/moss_image.py:234-245
     want = [(32, 1e-4, 70, "1.0", "0.98 (recommended)", False, False), (16, 1e-4, 70, "0.25", "0.98 (recommended)", False, False),
+            (16, 5e-5, 50, "1.0", "Off", False, False),
             (16, 5e-5, 50, "1.0", "Off", False, False), (8, 2e-4, 20, "1.0", "0.98 (recommended)", True, False),
             (16, 1e-5, 30, "1.0", "0.98 (recommended)", False, True)]
     for (name, v), w in zip(desc.presets, want):
@@ -116,7 +117,7 @@ def test_five_presets_verbatim(desc):
         assert v["NETWORK_ALPHA"] == v["NETWORK_DIM"] and v["ADAPTIVE_LR"] is False
         assert (v["ADAPTIVE_LR_MIN"], v["ADAPTIVE_LR_MAX"]) == ("1e-4", "4e-4")
         assert (v["SAVE_EVERY_N_EPOCHS"], v["SEED"], v["OPTIMIZER_TYPE"], v["GRADIENT_ACCUMULATION"],
-                v["MAX_GRAD_NORM"]) == (1, 42, "adamw", 1, 1.0)
+                v["MAX_GRAD_NORM"]) == (1, 42, "came" if "CAME" in name else "adamw", 1, 1.0)
         assert (v["NETWORK_TYPE"], v["FAMILY_PRECISION"], v["BLOCKS_SWAP"]) == (
             "LoRA (standard)", "Auto (fits your free VRAM)", "Auto (detect from GPU)")
         for k in ("KREA2_LOSS_WATCH", "KREA2_PER_IMAGE_LR", "KREA2_AUTO_RECAPTION", "KREA2_WARMUP_LOOK", "FAMILY_EDIT",
@@ -132,7 +133,8 @@ def test_presets_apply_the_fine_tune_one_included(desc):
         assert notes == [] and ignored == []
         new, rep = presets.apply(values, P.defaults(), desc)
         assert rep.blocked == [] and rep.refused == [] and rep.ignored == [], (name, rep.refused, rep.ignored)
-        assert new["DATASET_MEGAPIXELS"] == values["DATASET_MEGAPIXELS"] and new["OPTIMIZER_TYPE"] == "adamw"
+        assert new["DATASET_MEGAPIXELS"] == values["DATASET_MEGAPIXELS"] and new["OPTIMIZER_TYPE"] == (
+            "came" if "CAME" in name else "adamw")
     tp = presets.TrainingPresets(desc)
     assert tp.default_name == "◆ Balanced (rank 32, 1e-4)"
     ft, rep = presets.apply(dict(desc.presets)["◆ Full fine-tune (1e-5)"], P.defaults(), desc)

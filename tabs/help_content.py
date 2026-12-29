@@ -683,6 +683,9 @@ chart marks its decisions (↑ ↓ !).</li>
 size is matched to AdamW's, so the same learning rates and Adaptive LR apply, and it needs no extra package. Upstream uses
 it for most picture presets; TagScribeR's own presets stay on AdamW 8-bit until Muon has been tried on a real AMD
 run.</p>
+<p><b>CAME</b> (Optimizer) takes bigger steps where successive updates agree, so it learns a look faster than AdamW at the
+same rate. The <b>Style, CAME optimizer</b> presets use it at a fixed 5e-5 (tested upstream on NVIDIA, not yet by
+TagScribeR). Keep the rate low: at an AdamW rate it overcooks sooner.</p>
 <p>Optimizers that set their own rate (Automagic v3) switch Adaptive LR off. Lion needs about a tenth of an AdamW
 rate.</p>
 """),
@@ -886,6 +889,14 @@ are ignored with it.</li>
 <li><b>Compile blocks</b> (Memory &amp; Precision, under Show all settings) mainly speeds up NVIDIA cards. Auto leaves
 it off on AMD, with block swap, on fp8 and bf16 bases, and on short runs. On Windows it needs Triton and the C++ Build
 Tools; without them the run trains normally and says so.</li>
+<li><b>Use spare VRAM for speed</b> keeps blocks in memory instead of computing them twice, as many as fit while 2.5 GB
+stays free. The training itself does not change. After the first steps the log says how many blocks fit. It helps most at
+256 px; at 1024 px on a 20 GB card there is usually nothing to spare.</li>
+<li><b>Blocks to train: Later half</b> stops the gradient halfway. On an RX 7900 XT a 256 px step went from 1.5 to
+1.0 seconds, and to 0.8 with spare VRAM (synthetic test, cool card). It is a different LoRA, and its quality has not been compared
+yet: try the <b>Community: quicker steps</b> preset on a dataset you know.</li>
+<li><b>Short captions are faster at small sizes.</b> A 256 px picture is 256 tokens, so a 200-token caption is nearly half
+of the work. At 1024 px (4,096 tokens) the caption hardly matters.</li>
 </ul>
 <h3>Qwen Image 2.1</h3>
 <ul>

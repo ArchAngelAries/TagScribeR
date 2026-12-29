@@ -153,6 +153,11 @@ class Krea2TextEncoder:
         return hiddens[:, PREFIX_START_IDX:], mask[:, PREFIX_START_IDX:]
 
     def unload(self):
-        self.model.to("cpu")
+        # to the meta device, not to RAM: every caller drops the encoder after this, so a copy only cost time and 5 GB
+        # of RAM (Fizgig 10, 5c61c1ff)
+        try:
+            self.model.to("meta")
+        except Exception:
+            self.model.to("cpu")
         del self.model
         torch.cuda.empty_cache()

@@ -309,6 +309,8 @@ class FamilyDescription:
     def load_driver(self):
         """Instantiate the family's FamilyDriver (imported lazily: the description stays importable without torch)."""
         import importlib
+        from training.modules import rocm_conv
+        rocm_conv.install()            # AMD: VAE-sized convolutions in bands of rows (Fizgig #404); no-op on NVIDIA
         mod, _, cls = self.driver.partition(":")
         drv = getattr(importlib.import_module(mod), cls)()
         drv.description = self

@@ -171,3 +171,247 @@ def test_the_real_tiled_decode_gives_the_whole_picture(monkeypatch):
     assert torch.isfinite(tiled).all() and not v.use_tiling
     assert (tiled - whole).abs().mean() < 0.02            # the same picture, not only the same size
     assert torch.equal(v.decode_to_pixels(small), whole_small) and calls == [1]     # 512 px and below: in one piece
+
+
+# ---- one bad loss or gradient costs that step alone ----------------------------------------------------------------
+def test_a_loss_that_is_not_a_number_leaves_the_average():
+    from training.train_utils import LossRecorder
+    r = LossRecorder()
+    for i, x in enumerate((1.0, float("nan"), 3.0)):
+        r.add(epoch=0, step=i, loss=x)
+    assert r.moving_average == 2.0
+    r.add(epoch=1, step=1, loss=5.0)
+    assert r.moving_average == 3.0
+    gone = LossRecorder()
+    gone.add(epoch=0, step=0, loss=float("inf"))
+    assert gone.moving_average != gone.moving_average          # a run that has blown up says so, not 0
+
+
+def test_the_loss_graph_survives_a_bad_step(tmp_path):
+    from training.step_log import StepLog, StepReader, read
+    log = StepLog(str(tmp_path), "x")
+    for i, x in enumerate((1.0, float("nan"), 3.0), 1):
+        log.add(i, 1, x)
+    log.flush()
+    assert [p[2] for p in read(log.path)["points"]] == [1.0, 3.0]
+    assert StepReader(log.path).poll() == read(log.path)
+
+
+def test_a_step_with_bad_gradients_leaves_the_lora_alone(tmp_path, monkeypatch, caplog):
+    """Clipping by a nan norm would turn the whole LoRA into nan; the step is skipped and the run goes on."""
+    from safetensors.torch import load_file
+
+    import tests.test_training_smoke as smoke
+    from training import pipeline
+    desc = smoke.register()
+    data, models = smoke.make_dataset(str(tmp_path / "scratch")), smoke.write_models(str(tmp_path / "models"))
+    real, calls = torch.nn.utils.clip_grad_norm_, []
+
+    def clip(params, limit, *a, **k):
+        params = list(params)
+        calls.append(1)
+        if len(calls) == 2:
+            params[0].grad.fill_(float("nan"))
+        return real(params, limit, *a, **k)
+    monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", clip)
+    run = pipeline.build_run(desc, smoke._values(tmp_path, SAMPLE_ENABLED=False, SAMPLE_PROMPT=""), data, models)
+    with caplog.at_level("WARNING"):
+        smoke._run_stages(run)
+    assert len(calls) > 3 and "this update is skipped" in caplog.text
+    lora = load_file(str(run.run_dir / "tiny_lora.safetensors"))
+    assert all(torch.isfinite(v).all() for v in lora.values())
+    assert any(v.abs().sum() > 0 for k, v in lora.items() if "lora_up" in k)
+
+
+def test_steps_that_get_slower_are_reported(caplog):
+    from training.train import _SlowSteps
+    big, small = torch.zeros(1, 16, 64, 64), torch.zeros(1, 16, 32, 32)
+    s = _SlowSteps()
+    with caplog.at_level("WARNING"):
+        for i in range(40):
+            s.step(3.7 if i % 2 else 1.5, big if i % 2 else small)     # two sizes: not a slowdown
+        assert not caplog.records
+        for _ in range(12):
+            s.step(6.5, big)
+        assert len(caplog.records) == 1 and "getting slower" in caplog.text
+        for _ in range(12):
+            s.step(15.0, big)
+        assert len(caplog.records) == 2
+    ups = _SlowSteps()
+    caplog.clear()
+    for t in [9.0] * 10 + [3.0] * 30:                                   # a warm-up is not a slowdown
+        ups.step(t, big)
+    assert not caplog.records
+
+
+def test_came_runs_at_the_rate_it_is_given_and_is_offered_everywhere():
+    from training import registry
+    from training.came import CAME
+    from training.optimizers import optimizer_lr, owns_its_rate
+    p = torch.nn.Parameter(torch.zeros(64, 8))
+    opt, label = create_optimizer("came", [p], 5e-5, MUON_DEFAULT_ARGS)     # Muon's leftover args are dropped
+    assert isinstance(opt, CAME) and label == "came" and not owns_its_rate(opt) and optimizer_lr(opt) == 5e-5
+    p.grad = torch.randn(64, 8)
+    opt.step()
+    assert p.abs().sum() > 0 and torch.isfinite(p).all()
+    opt.param_groups[0]["lr"] = 0.0
+    before = p.detach().clone()
+    opt.step()
+    assert torch.equal(p.detach(), before)
+    with pytest.raises(ValueError, match="could not create came"):
+        create_optimizer("came", [p], 5e-5, "bettas=1")
+    for fam in ("krea2", "qwen_image21", "moss_image", "minimax_h3", "anima", "sdxl"):
+        desc = registry.get(fam)
+        name, preset = next((n, v) for n, v in desc.presets if "CAME" in n)
+        assert "came" in desc.optimizers and desc.presets[0][0] != name
+        assert (preset["OPTIMIZER_TYPE"], preset["LEARNING_RATE"], preset["ADAPTIVE_LR"]) == ("came", 5e-5, False)
+
+
+def test_krea2_vae_keeps_no_frame_cache_for_a_still():
+    from training.families.krea2.vae import AutoencoderKLQwenImage
+    torch.manual_seed(0)
+    vae = AutoencoderKLQwenImage(base_dim=8, z_dim=16, dim_mult=[1, 2, 4, 4], num_res_blocks=1, attn_scales=[],
+                                 temperal_downsample=[False, True, True]).eval()
+    seen = []
+    for part in (vae.encoder, vae.decoder):
+        real = part.forward
+        part.forward = lambda x, feat_cache=None, feat_idx=[0], real=real: (
+            seen.append(feat_cache is None), real(x, feat_cache=feat_cache, feat_idx=feat_idx))[1]
+    with torch.no_grad():
+        z = vae.encode(torch.rand(1, 3, 1, 32, 32))["latent_dist"].mean
+        still = vae.decode(z)["sample"]
+        assert seen == [True, True]
+        vae.clear_cache()
+        vae._conv_idx = [0]                               # the old way, with the cache: the same pixels
+        old = vae.decoder(vae.post_quant_conv(z), feat_cache=vae._feat_map, feat_idx=vae._conv_idx).clamp(-1, 1)
+        assert torch.equal(still, old)
+
+
+# ---- TagScribeR's own: spare VRAM instead of computing blocks twice, and the later half of the blocks ----------------
+def test_blocks_kept_in_spare_memory_give_the_same_gradients():
+    import tests.test_training_krea2 as k2
+    from training.families.krea2.model import SingleStreamDiT
+    dit = SingleStreamDiT(k2.TINY).float()
+    torch.manual_seed(0)
+    for p in dit.parameters():
+        torch.nn.init.normal_(p, std=0.05)
+    dit.enable_gradient_checkpointing(True)
+    n, txt = 16, 8
+    img = torch.randn(1, n, k2.TINY.channels * k2.TINY.patch ** 2)
+    ctx = torch.randn(1, txt, k2.TINY.txtlayers, k2.TINY.txtdim)
+    pos, mask = torch.zeros(1, n + txt, 3), torch.ones(1, n + txt, dtype=torch.bool)
+    grads, runs = [], []
+    real = [b.forward for b in dit.blocks]
+    for spare in (0, 256 * dit.KEEP_BYTES, 10 ** 12):                   # none, one block, all of them
+        count = [0]
+        for b, f in zip(dit.blocks, real):
+            b.forward = lambda *a, f=f, **k: (count.__setitem__(0, count[0] + 1), f(*a, **k))[1]
+        dit.spare_bytes = spare
+        dit.zero_grad()
+        dit(img, ctx, torch.tensor([0.4]), pos, mask).square().mean().backward()
+        grads.append([p.grad.clone() for p in dit.parameters() if p.grad is not None])
+        runs.append(count[0])
+    total = len(dit.blocks)
+    assert runs == [2 * total, 2 * total - 1, total]                     # kept blocks ran once
+    for other in grads[1:]:
+        assert all(torch.equal(a, b) for a, b in zip(grads[0], other))
+
+
+def test_spare_memory_respects_its_limits():
+    from training import registry
+    from training.families.krea2.model import KREA2_CONFIG, SingleStreamDiT
+    with torch.device("meta"):
+        dit = SingleStreamDiT(KREA2_CONFIG)
+    drv = registry.get("krea2").load_driver()
+    assert dit.blocks_to_keep(512) == 0                                  # off unless asked
+    assert drv.use_spare_memory(dit, 4 * 1024 ** 3, "fp8") == "" and dit.spare_bytes == 0
+    assert "at 256 px" in drv.use_spare_memory(dit, 4 * 1024 ** 3, "bf16")
+    small, big = dit.blocks_to_keep(512), dit.blocks_to_keep(4352)
+    assert 28 > small > big and small * 512 * dit.KEEP_BYTES <= 4 * 1024 ** 3
+    dit.blocks_to_swap = 4
+    assert dit.blocks_to_keep(512) == 0
+
+
+def test_lean_nf4_layers_give_the_same_numbers(monkeypatch):
+    bnb = pytest.importorskip("bitsandbytes.functional")
+    from training.modules import nf4
+    torch.manual_seed(0)
+    lin = torch.nn.Linear(16, 24, bias=False)
+    lin.weight.requires_grad_(False)
+    dense = lin.weight.data.clone()
+    monkeypatch.setattr(bnb, "dequantize_nf4", lambda packed, state: dense)      # no GPU in the suite
+    lin._is_nf4, lin._nf4_packed, lin._nf4_state = True, None, None
+    lin.forward = nf4.nf4_linear_forward_patch.__get__(lin, type(lin))
+    out = []
+    for lean in (False, True):
+        assert nf4.lean_nf4(lin, lean) == 1
+        x = torch.randn(2, 5, 16, generator=torch.Generator().manual_seed(3)).requires_grad_()
+        y = lin(x)
+        y.square().sum().backward()
+        out.append((y.detach(), x.grad))
+    assert type(y.grad_fn).__name__ == "_LeanNF4Backward"
+    assert torch.equal(out[0][0], out[1][0]) and torch.allclose(out[0][1], out[1][1])
+
+
+def test_the_later_half_and_spare_memory_reach_the_run(tmp_path):
+    import json
+
+    import tests.test_training_smoke as smoke
+    from training import params as P
+    from training import presets, registry
+    desc = registry.get("krea2")
+    quick = next(v for n, v in desc.presets if "quicker steps" in n)
+    vals, _ = presets.apply(quick, P.defaults(), desc)
+    assert vals["KREA2_SPARE_VRAM"] is True and vals["KREA2_TRAIN_PART"] == P.KREA2_PARTS[1]
+    back, _ = presets.apply(dict(desc.presets)["◆ Quick start (rank 8, adaptive LR)"], vals, desc)
+    assert back["KREA2_TRAIN_PART"] == P.KREA2_PARTS[0]                  # another preset trains every block again
+    for key in ("KREA2_TRAIN_PART", "KREA2_SPARE_VRAM"):
+        assert P.family_shows(P.BY_KEY[key], desc) and not P.family_shows(P.BY_KEY[key], registry.get("sdxl"))
+    from training import pipeline
+    data = smoke.make_dataset(str(tmp_path / "scratch"))
+    models = {f.pref_key: str(tmp_path / "none.safetensors") for f in desc.model_files}
+    vals.update(LORA_OUTPUT_DIR=str(tmp_path / "runs"), LORA_NAME="t", SAMPLE_ENABLED=False)
+    kw = json.loads((pipeline.build_run(desc, vals, data, models).run_dir / "train_config.json").read_text("utf-8"))["train"]
+    assert kw["train_blocks"] == [f"block_{i}" for i in range(14, 28)] and kw["spare_vram"] is True
+    vals["FAMILY_SLIDER"] = True
+    kw = json.loads((pipeline.build_run(desc, vals, data, models).run_dir / "train_config.json").read_text("utf-8"))["train"]
+    assert "train_blocks" not in kw and "spare_vram" not in kw
+
+
+# ---- VAE memory on AMD ---------------------------------------------------------------------------------------------
+def test_large_convolutions_in_bands_give_the_same_picture(monkeypatch):
+    import torch.nn.functional as F
+
+    from training.modules import rocm_conv
+    plain2, plain3 = F.conv2d, F.conv3d
+    calls = []
+    monkeypatch.setattr(rocm_conv, "BAND_BYTES", 40_000)
+    monkeypatch.setattr(rocm_conv, "_orig", {})
+    monkeypatch.setattr(torch.version, "hip", None, raising=False)
+    assert rocm_conv.install() is False and F.conv2d is plain2               # not a ROCm build of torch (CPU suite)
+    try:
+        monkeypatch.setattr(F, "conv2d", lambda *a, **k: (calls.append(1), plain2(*a, **k))[1])
+        assert rocm_conv.install(force=True)
+        torch.manual_seed(0)
+        x2, w2 = torch.randn(1, 4, 37, 21, dtype=torch.float64), torch.randn(6, 4, 3, 3, dtype=torch.float64)
+        for stride, pad in ((1, 1), (2, 1), (1, 0), (2, (0, 1))):
+            calls.clear()
+            assert torch.allclose(F.conv2d(x2, w2, None, stride, pad), plain2(x2, w2, None, stride, pad), atol=1e-12)
+            assert len(calls) > 1                                            # it really was split
+        x3, w3 = torch.randn(1, 4, 2, 25, 17, dtype=torch.float64), torch.randn(5, 4, 1, 3, 3, dtype=torch.float64)
+        assert torch.allclose(F.conv3d(x3, w3, None, 1, (0, 1, 1)), plain3(x3, w3, None, 1, (0, 1, 1)), atol=1e-12)
+    finally:
+        F.conv2d, F.conv3d = plain2, plain3
+
+
+def test_the_latent_cache_hands_memory_back_on_amd_only(monkeypatch):
+    from training import cache
+    freed = []
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: freed.append(1))
+    monkeypatch.setattr(torch.version, "hip", None, raising=False)
+    cache.release_between_pictures()
+    assert not freed
+    monkeypatch.setattr(torch.version, "hip", "7.1", raising=False)
+    cache.release_between_pictures()
+    assert freed == [1]

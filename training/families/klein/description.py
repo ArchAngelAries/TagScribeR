@@ -115,7 +115,7 @@ KLEIN_9B = FamilyDescription(
                   "fp8": (((0.25, 11.1), (1.0, 15.6)), 0.41)},
     # Fizgig 7.0.1's Train tab offers its whole optimizer catalog for every family (optimizers.available_optimizers);
     # Automagic v3 runs Klein's LoRA as one group (Klein declares no optimizer_families)
-    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "automagic3"),
+    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "came", "automagic3"),
     network_types=("lora", "lokr"),                          # Fizgig families/klein.py
     # the Train tab shows these only for this family; they reach KleinDriver.configure (params.DRIVER_OPTIONS)
     # torch.compile of both block lists (KleinDriver.compile_blocks); graph breaks tolerated. Fizgig measured 3 Oct 2026

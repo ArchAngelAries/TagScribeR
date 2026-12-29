@@ -70,6 +70,9 @@ def _presets(name):
         # 50 epochs for both (FZ 8.7.1 families/sdxl.py:170-171; the _preset default stays 20, the Slider keeps 30)
         ("◆ High capacity (rank 32, alpha 16, 5e-5)", _fizgig_preset(32, 16, epochs=50)),
         ("◆ Balanced (rank 16, alpha 8, 5e-5)", _fizgig_preset(16, 8, epochs=50)),
+        # Fizgig 10's Style: Balanced on CAME at the same fixed rate (not yet run on AMD hardware)
+        ("◆ Style, CAME optimizer (rank 16, 5e-5)", {**_fizgig_preset(16, 8, epochs=50), "OPTIMIZER_TYPE": "came",
+                                                      "OPTIMIZER_ARGS": ""}),
         # Slider: the default's rank 32 / alpha 16 at 5e-5 (Fizgig, 5 Oct 2026; "not yet measured on SDXL")
         ("◆ Slider (rank 32, alpha 16, 5e-5)", _fizgig_preset(32, 16, epochs=30, slider=True)),
         # full fine-tune at the shared fine-tune rate (Fizgig), and at OneTrainer's: its "#sdxl 1.0" preset takes the
@@ -136,7 +139,7 @@ def _variant(key, arch, display, *, repo, file, size_gb, ckpt_note, sampling, pr
         precisions=("bf16", "int8", "nf4"),
         train_memory={"bf16": (((0.5, 10.3), (1.0, 10.3)), 0.0), "int8": (((0.5, 8.2), (1.0, 8.2)), 0.0),
                       "nf4": (((0.5, 7.4), (1.0, 7.4)), 0.0)},
-        optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon",
+        optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "came",
                     "automagic3"),
         network_types=("lora", "lokr"),
         family_options=("SDXL_MIN_SNR_GAMMA", "SDXL_NOISE_OFFSET", "SDXL_LOCON"),

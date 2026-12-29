@@ -34,7 +34,10 @@ OPTIMIZER_NOTES = {
     "lion8bit": "Lion - sign updates; use about 1/10 of the AdamW learning rate (bitsandbytes)",
     "automagic3": "Automagic v3 - sets its own learning rate; the LR box is its start (1e-6 recommended)",
     "muon": "Muon - evens out the directions of each update; same learning rates as AdamW, no extra package",
+    "came": "CAME - bigger steps where the updates agree; made for styles at a fixed 5e-5, no extra package",
 }
+
+KREA2_PARTS = ("All blocks (recommended)", "Later half (blocks 14-27, quicker steps)")
 
 # MiniMax H3's choices, Fizgig 7.0.1's labels (families/minimax.py _STRUCTURE and OPTIONS)
 H3_STRUCTURES = ("Likeness and Style — 60% clean-end", "Model default, movement — 8% clean-end", "Custom")
@@ -213,6 +216,17 @@ PARAMS: tuple[Param, ...] = (
       "Train only the blocks measured to carry a character's identity (Qwen Image 2.1: blocks 10-14). About 1.5x "
       "faster per step, with likeness very close to a full-model LoRA. For characters and faces, not styles. Not "
       "used for an Edit LoRA.", family_only="fast_id"),
+    # TagScribeR's own (Krea 2): fewer blocks to train, and spare VRAM instead of computing blocks twice
+    P("KREA2_TRAIN_PART", "Blocks to train", CHOICE, KREA2_PARTS[0], "Training Parameters",
+      "All blocks: the full recipe. The later half: the LoRA lives in blocks 14-27 only, so the gradient stops halfway. "
+      "A step took about 30% less time on an RX 7900 XT, and about 45% less together with Use spare VRAM for speed "
+      "(synthetic test at 256 px). It learns differently and nobody has compared the results yet: try it on a dataset "
+      "you know. Not used for sliders or a full fine-tune.", options=KREA2_PARTS, strict=True, family_only="option"),
+    P("KREA2_SPARE_VRAM", "Use spare VRAM for speed", BOOL, False, "Memory & Precision",
+      "Normally every block is computed twice per step to save memory. This keeps as many blocks in memory as fit in the "
+      "VRAM your run leaves free (2.5 GB always stays free), so they are computed once. The training itself does not "
+      "change. About 10% less time per step at 256 px on a 20 GB card with every block trained. It helps most at small training sizes; with little room to spare it does nothing. Not used with "
+      "Blocks to swap, Compile blocks, an fp8 base, sliders or a full fine-tune.", family_only="option"),
     # Edit LoRAs with extra reference pictures (Fizgig 8.1.1 / 8.1.2), for families whose description has
     # edit_references > 1 (Klein 4, Qwen Image 2.1 10); the strings are pipeline.EDIT_PHOTO_ONLY / EDIT_WITH_EXTRAS
     P("FAMILY_EDIT_PICTURES", "Edit inputs", CHOICE, EDIT_PHOTO_ONLY, "Training Parameters",

@@ -32,6 +32,8 @@ uses:
 | `training/train.py`, `cache.py`, `lora.py`, `quant.py`, `loss_watch.py` | `src/fizgig/families/train.py`, `cache.py`, `lora.py`, `quant.py`, `loss_watch.py` |
 | `training/adaptive_lr.py` | `src/fizgig/krea2/trainer.py` (`AdaptiveLR`) + the clip-ratio signal of `src/fizgig/training/trainer.py`; later `src/fizgig/training/adaptive_lr.py` |
 | `training/muon.py` | `src/fizgig/training/muon.py` (adapted from PyTorch's `torch.optim.Muon`, see below) |
+| `training/modules/rocm_conv.py` | `src/fizgig/modules/rocm_conv.py` (large VAE convolutions in bands on AMD) |
+| `training/came.py` | `src/fizgig/training/came.py` (the official CAME implementation, MIT, see below) |
 | `core/hardware.py` (`expandable_ok`, `_kfd_archs`) | `src/fizgig/utils/rocm_alloc.py` |
 | `training/dataset.py` | `src/fizgig/dataset/image_dataset.py`, `config.py` (image-only subset) |
 | `training/ema.py`, `optimizers.py`, `metadata.py`, `progress.py`, `train_utils.py`, `loss_logger.py` | the same-named modules in `src/fizgig/training/` |
@@ -175,6 +177,36 @@ vendored by Fizgig, under a header describing how it is constructed.
 MIT License
 
 Copyright (c) 2024 Ostris, LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## CAME (Yang Luo) — MIT License
+
+Upstream: https://github.com/yangluo7/CAME
+
+`training/came.py` (by way of Fizgig's `src/fizgig/training/came.py`) is vendored from `came_pytorch/CAME.py` under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2023 Yang Luo
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

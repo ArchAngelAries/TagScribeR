@@ -13,6 +13,7 @@ Requests: the Train tab drops `.sample_now` / `.save_now` into the output folder
 Pause; the trainer takes each once, after an optimizer step.
 """
 import json
+import math
 import os
 
 FLUSH_EVERY = 20
@@ -82,7 +83,9 @@ def take_request(output_dir, what):
 def _parse_row(line):
     try:
         d = json.loads(line)
-        return [int(d["s"]), int(d["e"]), float(d["l"]), d.get("lr")]
+        loss = float(d["l"])
+        # a loss that is not a number makes no point (the line stays in the file): one would blank the whole graph
+        return [int(d["s"]), int(d["e"]), loss, d.get("lr")] if math.isfinite(loss) else None
     except (ValueError, KeyError, TypeError):
         return None
 

@@ -1,6 +1,6 @@
 # Ported from Fizgig (https://github.com/shootthesound/Fizgig) src/fizgig/modules/nf4.py
 # Copyright 2026 Peter Neill. Licensed under the Apache License, Version 2.0 (see THIRD_PARTY_NOTICES.md).
-# Changes for TagScribeR: none (verbatim).
+# Changes for TagScribeR: `lean_nf4` (a block that is not checkpointed keeps its 4-bit weights, not the unpacked ones).
 """4-bit (NF4) base quantization for the frozen Klein 9B DiT — opt-in low-VRAM mode.
 
 Quantizes the frozen base-block Linear weights to NF4 (bitsandbytes), roughly
@@ -30,6 +30,31 @@ logger = logging.getLogger(__name__)
 _NF4_TARGET_DEFAULT = ("double_blocks", "single_blocks")
 
 
+class _LeanNF4(torch.autograd.Function):
+    """The matmul below, unpacking the weight again for the backward pass. Plain autograd would hold the unpacked bf16
+    weight of every layer of a block that is not checkpointed (0.9 GB for one Krea 2 block). Same numbers."""
+
+    @staticmethod
+    def forward(ctx, x, module):
+        from bitsandbytes.functional import dequantize_nf4
+        ctx.module = module
+        return F.linear(x, dequantize_nf4(module._nf4_packed, module._nf4_state).to(x.dtype), module.bias)
+
+    @staticmethod
+    def backward(ctx, grad):
+        from bitsandbytes.functional import dequantize_nf4
+        m = ctx.module
+        return grad @ dequantize_nf4(m._nf4_packed, m._nf4_state).to(grad.dtype), None
+
+
+def lean_nf4(model: nn.Module, on: bool = True) -> int:
+    """Switch `model`'s NF4 layers to the lean form (between steps, never inside one). Returns how many it has."""
+    layers = [m for m in model.modules() if getattr(m, "_is_nf4", False)]
+    for m in layers:
+        m._nf4_lean = on
+    return len(layers)
+
+
 def nf4_linear_forward_patch(self: nn.Linear, x: torch.Tensor) -> torch.Tensor:
     """Patched forward for an NF4-quantized frozen Linear.
 
@@ -38,6 +63,8 @@ def nf4_linear_forward_patch(self: nn.Linear, x: torch.Tensor) -> torch.Tensor:
     grad flows only to `x` (and thus to any LoRA upstream) — exactly like the
     dequant fp8 path, but from 4-bit storage.
     """
+    if getattr(self, "_nf4_lean", False) and x.requires_grad and torch.is_grad_enabled():
+        return _LeanNF4.apply(x, self)
     from bitsandbytes.functional import dequantize_nf4
     w = dequantize_nf4(self._nf4_packed, self._nf4_state).to(x.dtype)
     return F.linear(x, w, self.bias)

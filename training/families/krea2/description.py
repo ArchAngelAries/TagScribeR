@@ -7,6 +7,7 @@
 # assembled from those sources - every value cites its file; the presets keep Fizgig's keys and values verbatim (legacy
 # keys such as KREA2_EMA / QUANT_4BIT_MODE are mapped onto this app's parameters by training/presets.py).
 """Krea 2: the 12.9B single-stream MMDiT, trained on the RAW (undistilled) checkpoint."""
+from training.params import KREA2_PARTS
 from training.description import (
     FamilyDescription, LoRAFormat, ModelFile, SamplingSettings, SpeedLoRA,
 )
@@ -35,6 +36,7 @@ def _preset(rank, epochs, adaptive, lo, hi):
         "KREA2_EMA": "0.98 (recommended)",                 # lora_trainer_gui.py:1004-1005
         # FZ 8.7.1 families/krea2.py:14-30: every Krea 2 preset carries the slider push strength (read for sliders only)
         "FAMILY_SLIDER_GUIDANCE": "3",
+        "KREA2_TRAIN_PART": KREA2_PARTS[0],                 # TagScribeR's own: a preset never inherits the later half
     }
 
 
@@ -127,9 +129,9 @@ KREA2 = FamilyDescription(
     # Fizgig runs it (krea2/trainer.py:2559-2594): the LoRA split into txtfusion / attn / mlp / io groups that each
     # vote their own rate, sign window 16, the LR box is only its start rate, and Adaptive LR, the LR scheduler, the
     # per-image LR and the look warm-up stand down (Krea2Driver.optimizer_params, training/train.py).
-    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "automagic3"),
+    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "came", "automagic3"),
     compiles=True,                                           # Krea 2's own rule: Krea2Driver.compile_plan
-    family_options=("COMPILE_BLOCKS",),                      # torch.compile of the blocks (Auto / On / Off / Outside)
+    family_options=("COMPILE_BLOCKS", "KREA2_TRAIN_PART", "KREA2_SPARE_VRAM"),                      # torch.compile of the blocks (Auto / On / Off / Outside)
     network_types=("lora", "lokr"),                          # _GUI: Network Type wired for krea2_train
 
     sampling=(
@@ -193,6 +195,10 @@ KREA2 = FamilyDescription(
         # ceiling 2e-4 because the watcher probes up on steady descent and style overbakes at 4e-4 (the start is 1e-4,
         # the LR the Krea 2 ecosystem defaults to). Every epoch is saved: scrub for the sweet spot.
         ("◆ Style (rank 16, gentle LR)", _preset(16, 64, True, "5e-5", "2e-4")),
+        # Fizgig 10's Style: CAME at a fixed 5e-5. The preset above stays (not yet run on AMD hardware)
+        ("◆ Style, CAME optimizer (rank 16, 5e-5)", {**_preset(16, 64, False, "1e-4", "4e-4"), "LEARNING_RATE": 5e-5,
+                                                      "OPTIMIZER_TYPE": "came",
+                                                      "OPTIMIZER_ARGS": ""}),
         # Slider (FZ 8.7.1 families/krea2.py:177-180, rank 8 since v7.3.0, its keys and values verbatim): hot and short,
         # as Qwen's (2e-4, 0.5 MP); a happy/sad prompt slider (16 practice pictures, guidance 2) was right at 20 epochs and had
         # turned +1 into an illustration by 25. The loss watch and Adaptive LR stand down for sliders
@@ -205,6 +211,10 @@ KREA2 = FamilyDescription(
             "FAMILY_PRECISION": "Auto (fits your free VRAM)", "FAMILY_EMA": "0.98 (recommended)",
             "KREA2_LOSS_WATCH": True, "KREA2_PER_IMAGE_LR": True, "KREA2_AUTO_RECAPTION": False,
             "KREA2_WARMUP_LOOK": False, "FAMILY_SLIDER_GUIDANCE": "3"}),
+        # TagScribeR's own, for speed; the step time is measured (RX 7900 XT, random weights), the results are not
+        ("◆ Community: quicker steps (later half, rank 16)", {**_preset(16, 40, True, "1e-4", "4e-4"),
+                                                              "KREA2_TRAIN_PART": KREA2_PARTS[1],
+                                                              "KREA2_SPARE_VRAM": True}),
     ),
 
     # Fizgig's Krea 2 text-encoder tokenizer files (krea2/embedder.py QWEN3_VL_TOKENIZER_FILES), fetched with the models

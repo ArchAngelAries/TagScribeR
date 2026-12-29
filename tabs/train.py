@@ -58,7 +58,7 @@ KIND_KEYS = ("FAMILY_EDIT", "FAMILY_SLIDER", "FAMILY_FT")
 # network type, Model Area), it trains every noise level at its own fixed rate, and it has no Context LoRA
 FT_HIDDEN = {"NETWORK_DIM", "NETWORK_ALPHA", "NETWORK_TYPE", "LOKR_FACTOR", "TARGET_LAYERS", "TRAINING_BLOCKS",
              "MIN_TIMESTEP", "MAX_TIMESTEP", "ADAPTIVE_LR", "ADAPTIVE_LR_MIN", "ADAPTIVE_LR_MAX", "CONTEXT_LORA_PATH",
-             "CONTEXT_LORA_STRENGTH", "FAMILY_FAST_ID"}
+             "CONTEXT_LORA_STRENGTH", "FAMILY_FAST_ID", "KREA2_TRAIN_PART", "KREA2_SPARE_VRAM"}
 FT_EPOCHS_TIP = ("Not used by a fine-tune: its length is Rotations, and it saves every N rotations (the Fine-tune "
                  "section).")
 # the Edit rows' labels when extra pictures are chosen (Fizgig families/form.py:376-389 and :884-891)

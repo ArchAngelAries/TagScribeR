@@ -357,6 +357,42 @@ def small_share(epoch, epochs, until, blend):
     return 1.0 if x <= a else 0.0 if x >= b else (b - x) / (b - a)
 
 
+def _spare_bytes(margin=2.5 * 1024 ** 3):
+    """VRAM this run has not needed so far, less a margin: larger pictures, longer captions and the desktop still have to
+    fit, because Windows moves what does not fit into slow system memory without an error."""
+    free, total = torch.cuda.mem_get_info()
+    others = max(0, total - free - torch.cuda.memory_reserved())
+    return int(total - others - torch.cuda.max_memory_reserved() - margin)
+
+
+class _SlowSteps:
+    """Says when steps get slower instead of faster (Fizgig 10): the 10-step median time against the fastest so far, at
+    1.6x and again at 3x. Times are per token (picture area plus a typical caption), so pictures of mixed sizes and the
+    Small start size do not look like a slowdown."""
+
+    def __init__(self):
+        self.last, self.raw, self.best, self.level = [], [], None, 0
+
+    def step(self, seconds, latents):
+        self.last.append(seconds / (latents.numel() / 64 / latents.shape[0] + 256) / latents.shape[0])
+        self.raw.append(seconds)
+        if len(self.last) > 10:
+            del self.last[0], self.raw[0]
+        if len(self.last) < 10:
+            return
+        now = sorted(self.last)[5]
+        self.best = now if self.best is None else min(self.best, now)
+        ratio = now / max(1e-12, self.best)
+        level = 2 if ratio >= 3.0 else 1 if ratio >= 1.6 else 0
+        if level > self.level:
+            self.level = level
+            logger.warning(f"[speed] Steps are getting slower: {sorted(self.raw)[5]:.2f} s/step now, about {ratio:.1f}x "
+                           "slower than at their fastest. Usually the run no longer fits in the card's memory and "
+                           "spills into much slower system memory: pick a smaller training size, turn Weight averaging "
+                           "(EMA) off or swap more blocks. A hot card that lowers its clock does this too (the "
+                           "temperature is in the [speed] line after each epoch).")
+
+
 class _Heat:
     """Where an epoch's time went, beside its s/step: loading, the card's clock and temperature, free VRAM. A card at
     its temperature limit lowers its clock and trains slower and slower without an error, so that is said once."""
@@ -854,7 +890,7 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
                  slider_pairs=False, slider_diff_weight=1.0, slider_prompts=None, slider_guidance=None,
                  slider_bank=16, slider_bank_res=768,
                  finetune=False, ft_rotations=10, ft_save_every_rotations=1, ft_rotate_every=1, ft_max_parts=0,
-                 ft_start_window=0, ft_epochs_done=0, ft_fused_backward=False, reg_lr_multiplier=0.2):
+                 ft_start_window=0, ft_epochs_done=0, ft_fused_backward=False, reg_lr_multiplier=0.2, spare_vram=False):
     desc = get_family(family)
     if desc is None or not desc.training_ready:
         raise RuntimeError(f"unknown or untrainable family {family!r}")
@@ -1513,12 +1549,28 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
 
     lr_acc = []                         # the window's per-step LR multipliers (driver.step_policy / info["lr_mult"])
 
+    bad_steps, slow = [0], _SlowSteps()
+    spare_vram = bool(spare_vram and gradient_checkpointing and device.type == "cuda" and not swapped and not do_compile
+                      and not slider and ftr is None)
+
     def optimizer_step():
         if ftr is not None and ftr.fused is not None:
             lr_acc.clear()                  # every parameter already stepped from its own gradient hook
             return
         if max_grad_norm:
             norm = torch.nn.utils.clip_grad_norm_(params, max_grad_norm)
+            if not math.isfinite(float(norm)):
+                # clipping by a norm that is not a number turns every gradient, and then the whole LoRA, into nan
+                lr_acc.clear()
+                optimizer.zero_grad(set_to_none=True)
+                bad_steps[0] += 1
+                if bad_steps[0] <= 3 or bad_steps[0] % 25 == 0:
+                    logger.warning(f"[loss] the gradients around step {global_step + 1} are not finite numbers - this "
+                                   f"update is skipped and the LoRA stays as it was ({bad_steps[0]} so far). Now and "
+                                   "then is harmless; if it keeps happening, lower the learning rate")
+                if scheduler is not None:
+                    scheduler.step()
+                return
             if adaptive is not None:
                 adaptive.note_clip(norm, max_grad_norm)
         m = 1.0 if owns_its_rate(optimizer) else (sum(lr_acc) / len(lr_acc) if lr_acc else 1.0)
@@ -1627,8 +1679,18 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
                 optimizer_step()
                 pending = 0
             global_step += 1
-            recorder.add(epoch=epoch, step=i, loss=loss.item())
-            steplog.add(step_off + global_step, epoch + 1 + ep_off, loss.item(),
+            step_loss = loss.item()                       # waits for the card, so the time below is the step's own
+            slow.step(time.time() - _td, latents)
+            if spare_vram and share == 0 and pending == 0 and (i >= 19 or i == steps_per_epoch - 1):
+                spare_vram = False             # once, when plain full-size steps have shown what this run needs
+                spare = _spare_bytes()
+                said = driver.use_spare_memory(dit, spare, precision) if spare > 0 else ""
+                logger.info(f"[speed] spare VRAM: {spare / 1024 ** 3:.1f} GB used to compute fewer blocks twice ({said})"
+                            if said else "[speed] spare VRAM: nothing to use (no room left, or not on this precision)")
+            if not math.isfinite(step_loss):
+                logger.warning(f"[loss] step {global_step}: the loss came out as {step_loss} - left out of the average")
+            recorder.add(epoch=epoch, step=i, loss=step_loss)
+            steplog.add(step_off + global_step, epoch + 1 + ep_off, step_loss,
                         None if global_step % 20 else      # the rate now and then
                         learning_rate if optimizer is None else optimizer_lr(optimizer))
             if pending == 0 and ftr is None:   # the Train tab's Save now / Sample now, between optimizer steps
@@ -1641,7 +1703,7 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
                     _tp = time.time()
                     previews(epoch + 1)
                     progress.start_t += time.time() - _tp       # the bar's s/it is training speed, not previews
-            watch.observe(epoch + 1, global_step, batch, _info.get("t", 0.5), loss.item())
+            watch.observe(epoch + 1, global_step, batch, _info.get("t", 0.5), step_loss)
             progress.set_postfix(avr_loss=f"{recorder.moving_average:.4f}", refresh=False)
             progress.update(1)
         if pending:

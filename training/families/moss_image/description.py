@@ -152,7 +152,7 @@ MOSS_IMAGE = FamilyDescription(
     # (10 blocks cut the preview peak 2.1 GB), 0.105 INT8. Not run on the owner's AMD card yet.
     train_memory={"bf16": (((0.25, 15.1), (1.0, 15.1)), 0.211), "int8": (((0.25, 10.5), (1.0, 10.5)), 0.105),
                   "nf4": (((0.25, 8.5), (1.0, 8.5)), 0.0)},
-    optimizers=("adamw", "adamw8bit", "muon"),
+    optimizers=("adamw", "adamw8bit", "muon", "came"),
     network_types=("lora", "lokr"),
     ema_default="0.98",
     compiles=True,                    # driver.compile_targets: the 42 blocks
@@ -251,6 +251,9 @@ MOSS_IMAGE = FamilyDescription(
         ("◆ Balanced (rank 32, 1e-4)", _preset(32, epochs=70)),
         ("◆ Quick start (rank 16, 0.25 MP)", _preset(16, epochs=70, mp="0.25")),
         ("◆ Style (rank 16, 5e-5)", {**_preset(16, lr=5e-5, epochs=50), "FAMILY_EMA": "Off"}),   # no EMA: a style at 5e-5 is slow enough
+        # Fizgig 10's Style: CAME at a fixed 5e-5. The preset above stays (not yet run on AMD hardware)
+        ("◆ Style, CAME optimizer (rank 16, 5e-5)", {**_preset(16, lr=5e-5, epochs=50), "FAMILY_EMA": "Off",
+                                                      "OPTIMIZER_TYPE": "came", "OPTIMIZER_ARGS": ""}),
         ("◆ Slider (rank 8, 2e-4)", _preset(8, lr=2e-4, epochs=20, slider=True)),
         ("◆ Full fine-tune (1e-5)", _preset(16, lr=1e-5, ft=True)),
     ),

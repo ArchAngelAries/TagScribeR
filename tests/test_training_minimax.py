@@ -61,12 +61,13 @@ def test_description_presets_and_registry(desc):
     assert (desc.preview_width, desc.preview_height) == (768, 768)
     names = [n for n, _ in desc.presets]
     assert names == ["◆ Quick start (rank 8, 50 epochs)", "◆ Balanced (rank 16, 60 epochs)",
-                     "◆ Style (rank 8)", "◆ Slider (rank 8, 2e-4)"]
-    fast, base, style, slider = (v for _, v in desc.presets)
+                     "◆ Style (rank 8)", "◆ Style, CAME optimizer (rank 8, 5e-5)", "◆ Slider (rank 8, 2e-4)"]
+    fast, base, style, came, slider = (v for _, v in desc.presets)
     assert slider["FAMILY_SLIDER"] is True and (slider["OPTIMIZER_TYPE"], slider["LEARNING_RATE"]) == ("adamw8bit", 2e-4)
     assert (fast["NETWORK_DIM"], fast["NETWORK_ALPHA"], fast["MAX_TRAIN_EPOCHS"], fast["LEARNING_RATE"]) == (8, 8, 50, 1e-6)
     assert fast["OPTIMIZER_TYPE"] == "automagic3" and fast["H3_LOWNOISE_PCT"] == "60"
     assert fast["H3_CAPTION_DROPOUT"] == "0.05 (default)" and fast["FAMILY_EMA"] == "0.98 (recommended)"
+    assert (came["OPTIMIZER_TYPE"], came["LEARNING_RATE"], came["H3_CLIP_STILL"]) == ("came", 5e-5, "")
     assert base["NETWORK_DIM"] == 16 and base["MAX_TRAIN_EPOCHS"] == 60
     assert fast["H3_CLIP_STILL"] == "1" and style["H3_CLIP_STILL"] == ""
     assert registry.by_arch_id("minimaxh3") is desc
@@ -82,7 +83,8 @@ def test_preset_keys_resolve_without_refusals(desc):
         assert rep.refused == [] and rep.blocked == [], (name, rep.refused)
         assert new["FAMILY_EMA"].startswith("0.98") and new["CAPTION_DROPOUT"] == 0.05
         assert new["H3_ADAPTER"] == P.H3_ADAPTERS[0]
-        assert new["OPTIMIZER_TYPE"] == ("adamw8bit" if values["FAMILY_SLIDER"] else "automagic3")
+        assert new["OPTIMIZER_TYPE"] == ("adamw8bit" if values["FAMILY_SLIDER"] else "came" if "CAME" in name
+                                         else "automagic3")
         assert new["FAMILY_PRECISION"] == P.PRECISION_LABELS["auto"] and new["H3_STRUCTURE"] == P.H3_STRUCTURES[0]
         assert float(new["H3_LOWNOISE_PCT"]) == 60.0 and new["H3_LIKENESS_MODE"] == "Default"
         assert float(new["H3_HIGHNOISE_LR_PCT"]) == 100.0 and new["H3_TRAIN_REFINER"] is False

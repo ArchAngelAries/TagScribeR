@@ -53,6 +53,8 @@ that are TagScribeR's own starting points, not measured by anyone, say "Communit
 | Krea 2 | ✨ Krea 2 Standard (rank 32, full model) | ◆ Balanced (rank 32, full model) |
 | Krea 2 | ✨ Krea 2 Style (rank 16, gentle LR) | ◆ Style (rank 16, gentle LR) |
 | Krea 2 | ✨ Krea 2 Slider (rank 8, 2e-4) | ◆ Slider (rank 8, 2e-4) |
+| Krea 2, Qwen Image 2.1, MOSS-Image, Anima, SDXL family (rank 8 on MiniMax H3) | ✨ {name} Style (rank 16, 5e-5), the CAME recipe of 2026-11-28 | ◆ Style, CAME optimizer (rank 16, 5e-5) |
+| Krea 2 | none (TagScribeR's own) | ◆ Community: quicker steps (later half, rank 16) |
 | Qwen Image 2.1 | ✨ Qwen 2.1 Fast (rank 8, adaptive LR) | ◆ Quick start (rank 8, adaptive LR) |
 | Qwen Image 2.1 | ✨ Qwen 2.1 Fast Identity Mode (rank 8) - very close to full-model likeness, ~1.5x faster | ◆ Identity blocks only (rank 8, faster steps) |
 | Qwen Image 2.1 | ✨ Qwen 2.1 Standard (rank 16, adaptive LR) | ◆ Balanced (rank 16, adaptive LR) |

@@ -3,7 +3,7 @@
 # Changes for TagScribeR: import path of the vendored Automagic v3; the Krea 2 per-family param grouping also takes a
 # plain (lora_name, params) list (`family_groups`), which is how the family layer's FamilyLoRA feeds it (Fizgig's
 # `family_param_groups` reads a kohya network's `unet_loras`). The catalog holds the ones
-# TagScribeR offers (Muon from Fizgig's v10 era; not its Prodigy, CAME, Adafactor or Automagic v4); LR warnings and the
+# TagScribeR offers (Muon and CAME from Fizgig's v10 era; not its Prodigy, Adafactor or Automagic v4); LR warnings and the
 # AdamW fallback are unchanged.
 """Optimizer selection, shared by the trainers.
 
@@ -18,7 +18,7 @@ Two things matter for a LoRA and pull against the "more optimizers is better" in
 * **Learning rates are not comparable across families.** Lion's update is a sign, so it wants
   roughly a tenth of AdamW's LR. Handing someone a dropdown without saying that is how you
   produce a fried LoRA and a bug report, so `create_optimizer` warns loudly on the record when
-  the LR looks wrong for the family. (Self-tuning families — Prodigy, CAME, Adafactor — were
+  the LR looks wrong for the family. (Self-tuning families — Prodigy, Adafactor — were
   removed for exactly this class of failure; see the note above _CATALOG.)
 
 Free-form `module.path.ClassName` is accepted too, so a user who pip-installs something exotic
@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 # relative_step stores lr=None, came is an Adafactor variant), two of the three needed
 # external packages, and both prodigy and adafactor caused real bugs (silent AdamW fallback
 # at lr=1.0; TypeError against the adaptive watcher). Exotic optimizers remain available
-# via the full module.path.ClassName form.
+# via the full module.path.ClassName form. CAME came back vendored, at the fixed rate it is given (Fizgig #416).
 _CATALOG = {
     "adamw8bit":          ("bitsandbytes", "AdamW, 8-bit state (default — the validated recipe)"),
     "adamw":              (None,           "AdamW, fp32 state, CUDA-fused where available"),
@@ -58,6 +58,8 @@ _CATALOG = {
                                             "the LR box is its start, 1e-6 recommended. Experiment"),
     "muon":               (None,           "Muon — orthogonalized momentum, step size matched to AdamW's, so AdamW's "
                                             "learning rates apply"),
+    "came":               (None,           "CAME — steps grow where the update holds steady, so at the same rate they run "
+                                            "larger than AdamW's; 5e-5 suits styles"),
 }
 
 DEFAULT_OPTIMIZER = "adamw8bit"
@@ -287,6 +289,9 @@ def create_optimizer(name: str, params, lr: float, args_str: str = "",
                     if params and isinstance(params[0], dict) else params)
             # a LoRA is hundreds of small matrices: their work is batched when every one is 2D
             opt = (BatchedMuon if all(getattr(p, "ndim", 0) == 2 for p in flat) else Muon)(params, lr=lr, **kwargs)
+        elif key == "came":
+            from training.came import CAME
+            opt = CAME(params, lr=lr, **kwargs)
         elif "." in name:
             module_path, cls_name = name.rsplit(".", 1)
             opt = getattr(importlib.import_module(module_path), cls_name)(params, lr=lr, **kwargs)
@@ -294,7 +299,7 @@ def create_optimizer(name: str, params, lr: float, args_str: str = "",
             raise ValueError(f"unknown optimizer {name!r} — use one of {available_optimizers()} "
                              "or a full module.path.ClassName")
     except Exception as e:
-        if key == "muon":                # as upstream: say what is wrong (a mistyped argument) and stop
+        if key in ("muon", "came"):      # as upstream: say what is wrong (a mistyped argument) and stop
             raise ValueError(f"could not create {name}: {e}") from e
         logger.warning("[optimizer] could not create %s (%s) — falling back to AdamW", name, e)
         return torch.optim.AdamW(params, lr=lr), "adamw (fallback)"

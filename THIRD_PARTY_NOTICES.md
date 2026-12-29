@@ -30,7 +30,9 @@ uses:
 |---|---|
 | `training/description.py`, `driver.py`, `registry.py` | `src/fizgig/families/description.py`, `driver.py`, `registry.py` |
 | `training/train.py`, `cache.py`, `lora.py`, `quant.py`, `loss_watch.py` | `src/fizgig/families/train.py`, `cache.py`, `lora.py`, `quant.py`, `loss_watch.py` |
-| `training/adaptive_lr.py` | `src/fizgig/krea2/trainer.py` (`AdaptiveLR`) + the clip-ratio signal of `src/fizgig/training/trainer.py` |
+| `training/adaptive_lr.py` | `src/fizgig/krea2/trainer.py` (`AdaptiveLR`) + the clip-ratio signal of `src/fizgig/training/trainer.py`; later `src/fizgig/training/adaptive_lr.py` |
+| `training/muon.py` | `src/fizgig/training/muon.py` (adapted from PyTorch's `torch.optim.Muon`, see below) |
+| `core/hardware.py` (`expandable_ok`, `_kfd_archs`) | `src/fizgig/utils/rocm_alloc.py` |
 | `training/dataset.py` | `src/fizgig/dataset/image_dataset.py`, `config.py` (image-only subset) |
 | `training/ema.py`, `optimizers.py`, `metadata.py`, `progress.py`, `train_utils.py`, `loss_logger.py` | the same-named modules in `src/fizgig/training/` |
 | `training/compile.py` | `src/fizgig/families/compile.py`, `src/fizgig/krea2/trainer.py` (`_compile_blocks`), `src/fizgig/utils/capabilities.py` (compile rules and their measured constants) |

@@ -2,7 +2,8 @@
 # Copyright 2026 Peter Neill. Licensed under the Apache License, Version 2.0 (see THIRD_PARTY_NOTICES.md).
 # Changes for TagScribeR: the one-line `get_activation` helper (Fizgig krea2/qwen_image_modules.py) is inlined and the
 # import-time logging.basicConfig() call and an unused local in decode_to_pixels are dropped; the attention block's 384-wide head goes through
-# training/modules/wide_attention.py (the built-in attention is wrong for it on AMD ROCm); the rest is unchanged.
+# training/modules/wide_attention.py (the built-in attention is wrong for it on AMD ROCm); decode_to_pixels decodes in tiles on
+# ROCm (Fizgig 105cc86c, as upstream); the rest is unchanged.
 # Copied and modified from Diffusers. Original copyright notice follows.
 
 # Copyright 2025 The Qwen-Image Team, Wan Team and The HuggingFace Team. All rights reserved.

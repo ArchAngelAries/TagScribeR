@@ -13,19 +13,25 @@ stretch has been **skimmed by commit title only, not audited**. Taken from it so
 - [x] Resume follows a changed picture size or dataset (cache check, step count), 256 to 1024 px sizes, keep every
   state, Small start size, the exact Krea 2 length trim on ROCm.
 - [x] Muon (BatchedMuon) as a choice in every family; the step was also timed on the RX 7900 XT with random matrices
-  (12 to 25 ms, AdamW 8-bit 95 ms). No preset moved: AdamW stays first until a Muon run on AMD is reported good.
+  (12 to 25 ms, AdamW 8-bit 95 ms) and its updates there match the CPU's to 0.3 %. No preset moved: AdamW stays first until a Muon run on AMD is reported good.
 - [x] Adaptive LR (audit 12's F9 and the learned ceiling): judged on the mean loss of the last 3 epochs, and a raise
   that led to a cut caps later raises. Every Adaptive LR run changes; the jitter it removes could walk the rate to Min.
 - [x] Expandable memory segments off on consumer Radeon cards (upstream `9bf2b394`). They were active on the owner's
   Windows card. A 24 s synthetic check there found no corruption with them on, so the owner's bad runs are not
-  explained by this; upstream's own report (RX 9070 XT) is why they are off.
+  explained by this; upstream's own report (RX 9070 XT) is why they are off. Cost, measured on that card with random
+  weights: a 512 px NF4 Krea 2 step reserves 12.7 instead of 12.5 GB at the same speed, but a stress test that allocates
+  and frees random sizes reserved 3 to 4 GB more and ran 3.5 times slower. To turn them back on, set
+  `PYTORCH_ALLOC_CONF=expandable_segments:True,garbage_collection_threshold:0.8` before the app starts.
 - [x] Krea 2 / Anima previews decode in 512 px tiles on ROCm (`105cc86c`; not yet run with the real VAE here).
 
 TagScribeR's own, same date: the `[speed]` line and heat warning (`core/gpu_sensors.py`; under sustained synthetic load
 the owner's card reaches a 110 C hotspot and drops from about 2.1 to 1.4 GHz), Compile blocks usable on ROCm, text
 fields that grow, the Studio layout.
 
-Not done: the numbered list below except Muon in step 2; and from the newer stretch at least the CAME style presets,
+Not done: the numbered list below except Muon in step 2; and from the newer stretch at least two about resuming
+(`b3d07e55` captions edited since the last run are encoded again, `3bf461ab` a folder that is not a state is refused),
+`5c61c1ff` text encoder to meta on unload, `3d22809f` no VAE frame cache for stills, `858397d1` a warning when steps get
+slower, `1e1bc2a4` Auto counts the longest caption; the CAME style presets,
 Prodigy + Schedule-Free, Automagic v4, background kept (needs masks), send-only block swap, several captions per
 picture, and the new model families. **Next: a proper audit of `c11134a2..head`, as audits 12 and 13 did.**
 

@@ -2,7 +2,9 @@
 # Copyright 2026 Peter Neill. Licensed under the Apache License, Version 2.0 (see THIRD_PARTY_NOTICES.md).
 # Changes for TagScribeR: import path of the vendored Automagic v3; the Krea 2 per-family param grouping also takes a
 # plain (lora_name, params) list (`family_groups`), which is how the family layer's FamilyLoRA feeds it (Fizgig's
-# `family_param_groups` reads a kohya network's `unet_loras`). Catalog, LR warnings and the AdamW fallback are unchanged.
+# `family_param_groups` reads a kohya network's `unet_loras`). The catalog holds the ones
+# TagScribeR offers (Muon from Fizgig's v10 era; not its Prodigy, CAME, Adafactor or Automagic v4); LR warnings and the
+# AdamW fallback are unchanged.
 """Optimizer selection, shared by the trainers.
 
 Krea 2 hardcoded `bnb.optim.AdamW8bit` — a good default, but the only choice, which is the one

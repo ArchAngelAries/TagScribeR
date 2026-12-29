@@ -151,3 +151,23 @@ def test_the_loss_chart_still_reads_the_adaptive_line(caplog):
     lines = [r.getMessage() for r in caplog.records if "[adaptive_lr]" in r.getMessage()]
     assert len(lines) == len(FAILED_PROBE) and all(_ADAPTIVE_RE.search(ln) for ln in lines)
     assert "ceiling 2.83e-04 learned" in lines[-1]
+
+
+def test_the_real_tiled_decode_gives_the_whole_picture(monkeypatch):
+    from training.families.krea2 import vae as V
+    torch.manual_seed(0)
+    v = V.AutoencoderKLQwenImage(base_dim=8, z_dim=16, dim_mult=[1, 2, 4, 4], num_res_blocks=1, attn_scales=[],
+                                 temperal_downsample=[False, True, True], input_channels=3).eval().requires_grad_(False)
+    calls = []
+    real = v.tiled_decode
+    monkeypatch.setattr(v, "tiled_decode", lambda *a, **k: calls.append(1) or real(*a, **k))
+    big, small = torch.randn(1, 16, 1, 96, 80), torch.randn(1, 16, 1, 64, 48)
+    monkeypatch.setattr(V, "ROCM", False)
+    whole, whole_small = v.decode_to_pixels(big), v.decode_to_pixels(small)
+    assert not calls
+    monkeypatch.setattr(V, "ROCM", True)
+    tiled = v.decode_to_pixels(big)
+    assert calls == [1] and tiled.shape == whole.shape == (1, 3, 768, 640)
+    assert torch.isfinite(tiled).all() and not v.use_tiling
+    assert (tiled - whole).abs().mean() < 0.02            # the same picture, not only the same size
+    assert torch.equal(v.decode_to_pixels(small), whole_small) and calls == [1]     # 512 px and below: in one piece

@@ -3,6 +3,8 @@
 > **2026-12-28:** newer state is in PORT_PLAN ("State on 2026-12-28") and in section 3 of `UI_UX_REDESIGN.md` (what
 > the Studio layout has and lacks). The work is on `port/v8-wave2`, not merged. For the owner to check on the real
 > card: a Krea 2 run at 256 or 512 px and its `[speed]` lines; pausing and resuming it; a preview; Muon if wanted;
+> whether a size that used to fit now runs out of memory or spills to shared memory (expandable segments are off);
+> whether Adaptive LR, which now averages 3 epochs, still raises and cuts the rate sensibly;
 > the Studio layout and its motion on a real screen.
 
 Read `CLAUDE.md` (standing rules; rule 10 is new: TagScribeR's own names, see `docs/dev/NAMING.md`), then

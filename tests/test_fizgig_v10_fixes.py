@@ -415,3 +415,33 @@ def test_the_latent_cache_hands_memory_back_on_amd_only(monkeypatch):
     monkeypatch.setattr(torch.version, "hip", "7.1", raising=False)
     cache.release_between_pictures()
     assert freed == [1]
+
+
+def test_only_kept_blocks_use_the_lean_nf4_form():
+    from training.families.krea2.model import SingleStreamDiT
+    dit = SingleStreamDiT.__new__(SingleStreamDiT)
+    torch.nn.Module.__init__(dit)
+    dit.blocks = torch.nn.ModuleList(torch.nn.Sequential(torch.nn.Linear(4, 4)) for _ in range(4))
+    for b in dit.blocks:
+        b[0]._is_nf4 = True
+    dit.blocks_to_swap, dit._lean_from = 0, None
+    lean = lambda: [bool(getattr(b[0], "_nf4_lean", False)) for b in dit.blocks]  # noqa: E731
+    dit.spare_bytes = 0
+    assert dit._keep_from(100) == 4 and lean() == [False] * 4
+    dit.spare_bytes = 2 * 100 * dit.KEEP_BYTES
+    assert dit._keep_from(100) == 2 and lean() == [False, False, True, True]
+    assert dit._keep_from(200) == 3 and lean() == [False, False, False, True]      # a larger picture keeps fewer
+    dit.spare_bytes = 0
+    assert dit._keep_from(100) == 4 and lean() == [False] * 4
+
+
+def test_the_krea2_text_encoder_is_dropped_without_a_copy():
+    from training.families.krea2 import embedder as E
+    cls = next(c for c in vars(E).values() if isinstance(c, type) and "unload" in vars(c))
+    enc = cls.__new__(cls)
+    if isinstance(enc, torch.nn.Module):
+        torch.nn.Module.__init__(enc)
+    model = torch.nn.Linear(4, 4)
+    enc.model = model
+    enc.unload()
+    assert model.weight.device.type == "meta" and not hasattr(enc, "model")

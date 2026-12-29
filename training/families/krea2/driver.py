@@ -52,9 +52,6 @@ class Krea2Driver(FamilyDriver):
     def use_spare_memory(self, dit, spare_bytes, precision=""):
         if precision == "fp8" or dit.blocks_to_swap:
             return ""                  # an fp8 layer would hold its unpacked weight; swapped blocks have none to spare
-        if precision == "nf4":
-            from training.modules.nf4 import lean_nf4
-            lean_nf4(dit)
         dit.spare_bytes = max(0, int(spare_bytes))
         n = {side: dit.blocks_to_keep((side // 16) ** 2 + 256) for side in (256, 512, 1024)}
         return ", ".join(f"{k} at {side} px" for side, k in n.items()) + f" of {len(dit.blocks)} blocks"

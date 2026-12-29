@@ -1,8 +1,9 @@
 # Audit 15: Fizgig 10 and AI Toolkit against TagScribeR (2026-12-29)
 
 Read-only. Fizgig from `c11134a2` (v9.4.0) to `36c93b6f` (Fizgig 10, 769 commits): every commit title was read, and the
-diffs of the ones named below. AI Toolkit at `0f955ad`: its configuration classes and folder structure were read, not
-its training loops. "Missing" was checked in TagScribeR's code by search. Upstream figures are theirs, on NVIDIA
+diffs of the ones under "Taken over now". The "still missing" list comes from titles and commit messages: treat its
+figures and effort as leads. AI Toolkit at `0f955ad`: its configuration classes and folder structure were read, not its
+training loops, its memory manager or its Krea 2 code. "Missing" was checked in TagScribeR's code by search. Upstream figures are theirs, on NVIDIA
 unless said.
 
 ## Taken over now
@@ -17,7 +18,12 @@ unless said.
 | The latent cache hands memory back per picture on ROCm | `79ffd963` | `cache.py` |
 | Krea 2 text encoder dropped without a copy to RAM | `5c61c1ff` | `krea2/embedder.py` |
 
-Beyond upstream: a step whose gradient norm is not finite is skipped. Upstream only repairs the average.
+TagScribeR's own differences, as questions for the owner (each works as described until they say otherwise):
+
+- A step whose gradient norm is not finite is skipped. Upstream only repairs the average.
+- The slower-steps warning measures time per token, with 256 tokens assumed for the caption (Krea 2's typical length).
+- Upstream's Krea 2 Style preset **is** the CAME one. Here it sits beside the older Adaptive LR one, with the same values.
+- The banded convolutions have no switch in Settings, only `TAGSCRIBER_ROCM_BANDS=0`.
 
 ## Fizgig: still missing, in the order I would take them
 
@@ -30,8 +36,10 @@ Beyond upstream: a step whose gradient norm is not finite is skipped. Upstream o
 5. **Block swap with unequal blocks** (`c32a33b9`), **the resume folder check at Start** (`3bf461ab`), **`{trigger}` in
    preview prompts** (`235e7432`), **the learning rate on every step of the log** (`1c1b91a0`). Small each.
 6. **Compact Krea 2 text cache** (`47ed3af9`): disk space only (30 MB a caption now).
-7. **Several captions per picture, Revise captions** (`f7b44de5`), Automagic v4, per-optimizer arguments (`fafbeb26`).
-8. **New families:** Z-Image, Flux 3 Image Klein, Fibo 2, Ideogram 4.6, SenseNova U1.6, MiniMax H3 Image, Anima 2.9B.
+7. **To check:** the MIOpen switch (`d68c5934`, AMD only), presets carrying the LoRA name (`843612f2`), `78eb013e`, and
+   whether every `ss_*` recipe field is written (most are).
+8. **Several captions per picture, Revise captions** (`f7b44de5`), Automagic v4, per-optimizer arguments (`fafbeb26`).
+9. **New families:** Z-Image, Flux 3 Image Klein, Fibo 2, Ideogram 4.6, SenseNova U1.6, MiniMax H3 Image, Anima 2.9B.
 
 Not planned unless the owner asks: Fizgig's web interface, Stream Deck support, remote pods and helpers, its LoRA
 workbench.
@@ -63,9 +71,12 @@ validation. It is ahead on preparing datasets, on guidance and on AMD.
 
 ## Speed: what was measured (RX 7900 XT 20 GB, Windows, ROCm, NF4, rank 8, random weights)
 
-The step is almost entirely matrix multiplication, and those kernels run at the card's rated speed (about 50 TFLOPS in
-bf16, forward and backward, whatever the layout; fp16 is slower). So there is no slow kernel to replace: a step gets
-faster only by doing less work or by keeping the card cool.
+The large matrix multiplications already run at the card's rated speed (about 50 TFLOPS in bf16, forward and backward;
+fp16 is slower). At 1024 px they are most of the step. **At 256 px they are only about half of the forward pass**; the
+rest is per-layer work (unpacking NF4, normalisation, attention set-up, many small calls) that has not been attacked yet.
+One candidate was tested: the LoRA's multiplications in bf16 instead of fp32 (upstream's 9.2.0 idea) made no
+difference here (1.45 to 1.66 s against 1.44 to 1.59 s, alternating order). Everything else so far does less
+work or keeps the card cool.
 
 | Seconds per step | 256 px | 512 px |
 |---|---|---|

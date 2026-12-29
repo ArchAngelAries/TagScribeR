@@ -1408,6 +1408,8 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
     def previews(epoch, checkpoint=None):
         if encoded is None or not previews_on[0]:
             return
+        if getattr(dit, "spare_bytes", 0):      # those steps leave little of the card free: hand it back first, or Windows
+            _empty_cache()                      # puts the preview's memory into slow system RAM without an error
         conds, w, h, sd, prompts = encoded, sample_width, sample_height, sample_seed, sample_prompts
         ov = read_sample_override(output_dir)
         if ov and slider:       # a slider preview is its own prompt across strengths: an override never applies

@@ -272,6 +272,7 @@ class SingleStreamDiT(nn.Module):
         self.last = LastLayer(config.features, config.patch, config.channels)
         self.tproj = nn.Sequential(nn.GELU(approximate="tanh"), nn.Linear(config.features, config.features * 6))
         self.gradient_checkpointing = False
+        self._lean_from = None          # the first block whose NF4 layers are in the lean form (_keep_from)
         self.spare_bytes = 0            # TagScribeR: VRAM blocks may use to skip the second forward (blocks_to_keep)
         self.blocks_to_swap = 0
         self.offloader = None
@@ -285,6 +286,17 @@ class SingleStreamDiT(nn.Module):
         if self.spare_bytes <= 0 or self.blocks_to_swap:
             return 0
         return min(len(self.blocks), int(self.spare_bytes // (max(1, tokens) * self.KEEP_BYTES)))
+
+    def _keep_from(self, tokens: int) -> int:
+        """The first block that keeps its activations this step. Only from there on do NF4 layers use the lean form: it
+        unpacks the weight once more in the backward pass, which a checkpointed block does not need."""
+        first = len(self.blocks) - self.blocks_to_keep(tokens)
+        if first != (len(self.blocks) if self._lean_from is None else self._lean_from):
+            from training.modules.nf4 import lean_nf4
+            for index, block in enumerate(self.blocks):
+                lean_nf4(block, index >= first)
+            self._lean_from = first
+        return first
 
     def enable_gradient_checkpointing(self, on: bool = True):
         self.gradient_checkpointing = on
@@ -360,7 +372,9 @@ class SingleStreamDiT(nn.Module):
 
         freqs = self.posemb(pos)
         blocks = list(self.blocks) if self.blocks_to_swap else None
-        kept_from = len(self.blocks) - self.blocks_to_keep(combined.shape[0] * combined.shape[1])
+        kept_from = len(self.blocks)
+        if torch.is_grad_enabled():
+            kept_from = self._keep_from(combined.shape[0] * combined.shape[1])
         for index, block in enumerate(self.blocks):
             if self.blocks_to_swap:
                 self.offloader.wait_for_block(index)

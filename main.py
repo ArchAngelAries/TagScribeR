@@ -13,7 +13,7 @@ os.environ.setdefault("TRANSFORMERS_NO_ADVISORY_WARNINGS", "1")
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QListWidget, QListWidgetItem, QMainWindow,  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QHBoxLayout, QListWidgetItem, QMainWindow,  # noqa: E402
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from core import paths  # noqa: E402
@@ -47,13 +47,15 @@ class MainWindow(QMainWindow):
 
         # The look of the sidebar comes from tabs/theme.py: its object names under the token themes, the styles it
         # always had (theme.LEGACY_QSS) under the qt_material ones.
-        sidebar_container = QWidget()
+        from tabs import shell
+        sidebar_container = self.sidebar_container = QWidget()
         sidebar_container.setObjectName("sidebar_container")
         sidebar_container.setFixedWidth(200)
         theme.legacy_style(sidebar_container, "sidebar_container")
         sidebar_layout = QVBoxLayout(sidebar_container)
         sidebar_layout.setContentsMargins(0, 0, 0, 0)
-        self.sidebar = QListWidget()
+        self.sidebar = shell.NavList()
+        self._nav_icon_size = self.sidebar.iconSize()
         self.sidebar.setObjectName("sidebar")
         self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         for i, (label, icon_name) in enumerate(SIDEBAR_TABS):
@@ -62,7 +64,7 @@ class MainWindow(QMainWindow):
             self.sidebar.addItem(item)
         self.sidebar.currentRowChanged.connect(self.change_tab)
         theme.legacy_style(self.sidebar, "sidebar")
-        btn_help = QPushButton("Help / Manual")
+        btn_help = self.btn_help = QPushButton("Help / Manual")
         btn_help.setObjectName("sidebar_help")
         icons.set(btn_help, "help", "nav")          # follows the theme, also after a later switch
         theme.legacy_style(btn_help, "sidebar_help")
@@ -95,6 +97,9 @@ class MainWindow(QMainWindow):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(0)
+        self.top_bar = shell.TopBar(self)          # shown in the Studio layout only
+        right.setObjectName("content")
+        right_layout.addWidget(self.top_bar)
         right_layout.addWidget(self.stack, 1)
         right_layout.addWidget(self.memory_strip)
 
@@ -102,9 +107,14 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(right, 1)
         self.sidebar.setCurrentRow(0)
         self.setup_hotkeys()
+        shell.attach(self)
 
     def change_tab(self, index):
+        before = self.stack.currentIndex()
         self.stack.setCurrentIndex(index)
+        if hasattr(self, "_page_spring"):          # not while the window is being built
+            from tabs import shell
+            shell.page_changed(self, index, before)
 
     def show_help(self, topic: str | None = None):
         from tabs.help_content import TAB_TOPICS
@@ -276,6 +286,7 @@ def main():
     icon = paths.resource("logo.ico") or paths.resource("logo.png")
     if icon:
         app.setWindowIcon(QIcon(str(icon)))
+    theme.set_studio(settings().get("ui.layout") == "studio", restyle=False)
     apply_theme(settings().get("ui.theme"), defer_stylesheet=True)   # a token theme's stylesheet waits for the window
     preload_ai_runtime(app)
     window = MainWindow()

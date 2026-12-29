@@ -41,3 +41,10 @@ class SupportBar(QWidget):
             b.clicked.connect(lambda _=False, u=url: open_link(u))
             lay.addWidget(b, 1)
             self.buttons[sid] = b
+        self._labels = {sid: b.text() for sid, b in self.buttons.items()}
+
+    def set_compact(self, on: bool) -> None:
+        """Icons only (the Studio rail); the names stay in the tooltips and for screen readers."""
+        if icons.available():
+            for sid, b in self.buttons.items():
+                b.setText("" if on else self._labels[sid])

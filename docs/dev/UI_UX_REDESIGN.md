@@ -130,6 +130,18 @@ in some panels and collapsible toggles in others, at two different sizes; messag
 
 ## 3. Design direction: "Trace"
 
+> **Built 2026-12-28** as the optional *Studio* layout (`tabs/shell.py`, `tabs/motion.py`, `theme.studio_qss`): the
+> rail, the top bar with the folder switcher, count chips, job chip and command field, quieter outlines, one-tile
+> cards with a tick, whole caption lines, a form measure on Settings, the training headline. The owner asked for
+> "more modern and fluid and futuristic", which overrides two points below:
+> - 3.8 said views never move. Pages now arrive with a short movement, the grid zooms around the pointer and the
+>   wheel glides. All of it is a critically damped spring that can be redirected; text, numbers and training values
+>   still change at once, and Motion: Off (or Windows' switch) stops everything.
+> - 3.1's violet for "the machine" is not used: the owner has rejected a default "AI purple" elsewhere (question 6).
+>
+> Not built: toasts, side sheets, confirm-in-place, the guided caption run (4.3), the training dashboard's tiles and
+> recipe box (4.5), the first-run screen, the density setting. Questions 1 and 4 (defaults) are still the owner's.
+
 ### 3.1 The idea
 
 TagScribeR's own mark is a letter drawn as circuit traces: thin lines, round nodes, green at the top running through

@@ -1,7 +1,7 @@
 """Paints dataset cards in the grid (no per-image widgets, so thousands scroll smoothly)."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
@@ -20,6 +20,8 @@ LEGACY_MARKS = {"missing": QColor("#d63031"), "failed": QColor("#d63031"), "work
 
 class CardDelegate(QStyledItemDelegate):
     _colors_of = None
+    gliding = False          # the grid is zooming: texts keep the cut they have until it arrives (settle)
+    view = None              # the list view the cards are drawn in (its font family is the cards' too)
     TEXT_LINES = 3
 
     def __init__(self, loader, parent=None, job_state: dict | None = None):
@@ -43,14 +45,25 @@ class CardDelegate(QStyledItemDelegate):
 
     def _metrics(self):
         """(QFontMetrics of the caption font, of the small font), rebuilt when a font or the card width changed."""
+        if self.view is not None:            # measure in the family the view draws with (the theme's), not the default
+            family = self.view.font().family()
+            if self._font.family() != family:
+                self._font.setFamily(family)
+                self._small.setFamily(family)
         key = (self._font.key(), self._small.key(), self.card_width)
         if key != self._fm_key:
             self._fm_key = key
             self._fm, self._fm_small = QFontMetrics(self._font), QFontMetrics(self._small)
-            self._elided.clear()
-            self._elided_names.clear()
-            self._adv.clear()
+            if not self.gliding:
+                self._elided.clear()
+                self._elided_names.clear()
+                self._adv.clear()
         return self._fm, self._fm_small
+
+    def settle(self) -> None:
+        """The zoom has arrived: cut every text to the final size."""
+        self.gliding = False
+        self._fm_key = None
 
     def _advance(self, text: str) -> int:
         fm_small = self._metrics()[1]
@@ -93,7 +106,11 @@ class CardDelegate(QStyledItemDelegate):
 
         path = QPainterPath()
         path.addRoundedRect(QRectF(r), 8, 8)
-        painter.fillPath(path, card_hover if hover and not selected else card_bg)
+        modern = not theme.is_legacy()
+        if not modern:
+            painter.fillPath(path, card_hover if hover and not selected else card_bg)
+        elif selected or hover:              # one tile, not a box in a box: at rest the picture stands on its own
+            painter.fillPath(path, theme.qcolor("accent_subtle") if selected else card_hover)
         job = self.job_state.get(e.key)
         job_color = unsaved if job == "working" else missing if job == "failed" else None
         if selected:
@@ -113,11 +130,17 @@ class CardDelegate(QStyledItemDelegate):
         # Thumbnail
         side = r.width() - 10
         thumb_rect = QRect(r.left() + 5, r.top() + 5, side, side)
-        painter.fillRect(thumb_rect, well)
+        if modern:
+            rounded = QPainterPath()
+            rounded.addRoundedRect(QRectF(thumb_rect), 6, 6)
+            painter.fillPath(rounded, well)
+        else:
+            painter.fillRect(thumb_rect, well)
         dpr = painter.device().devicePixelRatioF() if painter.device() else 1.0
         pm = self.loader.pixmap(e.key, e.mtime, e.file_size, int(side * dpr))
         if pm is not None:
-            scaled = pm.size().scaled(thumb_rect.size(), Qt.KeepAspectRatio)
+            inset = max(4, side // 16) if modern and selected else 0         # a picked picture steps back a little
+            scaled = pm.size().scaled(thumb_rect.size() - QSize(2 * inset, 2 * inset), Qt.KeepAspectRatio)
             target = QRect(0, 0, scaled.width(), scaled.height())
             target.moveCenter(thumb_rect.center())
             painter.drawPixmap(target, pm)
@@ -126,6 +149,9 @@ class CardDelegate(QStyledItemDelegate):
             painter.setFont(self._small)
             label = "Unreadable image" if self.loader.is_failed(e.key) else "…"
             painter.drawText(thumb_rect, Qt.AlignCenter, label)
+
+        if modern and selected:
+            self._tick(painter, thumb_rect, accent)
 
         # Badges
         painter.setFont(self._small)
@@ -171,6 +197,18 @@ class CardDelegate(QStyledItemDelegate):
                              self._elided_caption(e, fm, text_rect.width()))
         painter.restore()
 
+    @staticmethod
+    def _tick(painter: QPainter, thumb: QRect, accent: QColor) -> None:
+        """The mark of a picked picture, so a selection can be counted at any size."""
+        d = max(14, min(24, thumb.width() // 7))
+        box = QRectF(thumb.left() + 5, thumb.bottom() - d - 4, d, d)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(accent)
+        painter.drawEllipse(box)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(theme.qcolor("text_on_accent"), max(1.6, d / 10), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.drawPolyline([box.topLeft() + QPointF(d * x, d * y) for x, y in ((.28, .53), (.44, .68), (.73, .35))])
+
     def _card_colors(self) -> tuple:
         """The theme's card colours, looked up once per theme: this runs for every card on every repaint."""
         now = theme.tokens()
@@ -183,7 +221,7 @@ class CardDelegate(QStyledItemDelegate):
     def _elided_caption(self, e, fm: QFontMetrics, width: int) -> str:
         """The caption cut to the card, from the cache while the text, the card width and the fonts are unchanged."""
         hit = self._elided.get(e.key)
-        if hit is not None and hit[1] == width and (hit[0] is e.text or hit[0] == e.text):
+        if hit is not None and (hit[1] == width or self.gliding) and (hit[0] is e.text or hit[0] == e.text):
             self.cache_hits += 1
             return hit[2]
         self.cache_misses += 1
@@ -195,7 +233,7 @@ class CardDelegate(QStyledItemDelegate):
 
     def _elided_name(self, e, fm_small: QFontMetrics, width: int) -> str:
         hit = self._elided_names.get(e.key)
-        if hit is not None and hit[1] == width and hit[0] == e.name:
+        if hit is not None and (hit[1] == width or self.gliding) and hit[0] == e.name:
             return hit[2]
         if len(self._elided_names) > 8192:
             self._elided_names.clear()

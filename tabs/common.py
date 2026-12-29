@@ -112,11 +112,13 @@ class CollapsibleSection(QWidget):
         lay.setSpacing(2)
         lay.addWidget(self.toggle)
         lay.addWidget(self.body)
+        from tabs.motion import Reveal
+        self._reveal = Reveal(self.body)
         self.toggle.toggled.connect(self._on_toggled)
 
     def _on_toggled(self, on: bool):
         self.toggle.setArrowType(Qt.DownArrow if on else Qt.RightArrow)
-        self.body.setVisible(on)
+        self._reveal.show(on)
 
 
 class QuickTagList(QWidget):

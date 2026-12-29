@@ -125,6 +125,9 @@ Other user-facing names: the *Problem Images* window, button and command become 
 tracking", "Context LoRA" becomes "companion LoRA", "clean-end share" becomes "low-noise share", "Fast Identity Mode"
 becomes "identity blocks only", "Slider Ultra mode" becomes "composition blocks only".
 
+Added 2026-12: `STAGE_MP` is "Small start size", `STAGE_UNTIL` "Small start lasts". TagScribeR's own words for its look:
+the *Studio* and *Classic* layouts, *Motion*.
+
 ## Not renamed yet (recorded so nobody assumes it was forgotten)
 
 - **Stored option values** of choice settings are still the strings a preset file carries (for example the three

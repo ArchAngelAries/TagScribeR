@@ -113,6 +113,8 @@ is a dataset studio with training built in.
 - **Ctrl+K command palette, a searchable Help Center** (F1 opens help for the current tab) and tooltips on every
   control. A simple view for beginners and "Show all settings" for everything else.
 - **Text fields that grow.** Drag the handle under any text box, or press F4 in a one-line field for a large editor.
+- **Studio layout** (Settings, Appearance; Classic stays the default): a narrow rail, one bar with the open folder,
+  what is left to do and the running job, and motion that keeps the picture under your pointer in place.
 - **Two new themes**, TagScribeR dark and TagScribeR light (Settings, Appearance). The classic look stays the
   default for now; the screenshots here show it.
 - **A quicker workspace:** coming back to the Gallery, reopening a folder and sorting large folders no longer

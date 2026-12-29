@@ -763,6 +763,71 @@ QDialog#palette QListWidget {{ border: none; background: transparent; }}
 """
 
 
+_studio = False
+
+
+def set_studio(on: bool, restyle: bool = True) -> None:
+    """Add (or drop) the Studio layout's part of the stylesheet. It exists for the token themes only."""
+    global _studio
+    if on == _studio:
+        return
+    _studio = on
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if restyle and app is not None and not is_legacy():
+        app.setStyleSheet(_sheet(_current))
+
+
+def is_studio() -> bool:
+    """True when the Studio layout is on and drawn with one of the token themes."""
+    return _studio and not is_legacy()
+
+
+def _sheet(t: Tokens) -> str:
+    return build_qss(t) + (studio_qss(t) if _studio else "")
+
+
+def studio_qss(t: Tokens) -> str:
+    """Studio: one quiet ground behind everything, the page as a single raised sheet on it, surfaces told apart by
+    their fill instead of an outline, and the accent kept for the action to take and the place you are."""
+    ground = (f"qlineargradient(x1:0, y1:0, x2:0.5, y2:1, stop:0 {blend(t.accent, t.bg_app, 0.10)}, "
+              f"stop:0.45 {t.bg_app}, stop:1 {t.bg_app})")
+    quiet = blend(t.text_primary, t.bg_raised, 0.05)
+    return f"""
+QMainWindow {{ background: {ground}; }}
+QMainWindow > QWidget, QWidget#sidebar_container, QListWidget#sidebar, QWidget#content, QWidget#support_bar {{
+    background: transparent;
+}}
+QListWidget#sidebar {{ padding: 8px 0 0 4px; }}
+QListWidget#sidebar:focus {{ border: none; }}
+QPushButton#sidebar_help {{ background: transparent; border: none; border-radius: 8px; padding: 9px 4px; text-align: center; }}
+QWidget#top_bar {{ background: transparent; }}
+QWidget#top_bar QLabel {{ background: transparent; }}
+QLabel#page_title {{ font-size: 15pt; font-weight: 600; }}
+QLabel#page_purpose {{ color: {t.text_secondary}; font-size: 9pt; }}
+QLabel#headline {{ font-size: 15pt; font-weight: 600; padding: 6px 0 0 0; }}
+QStackedWidget {{ background-color: {t.bg_surface}; border-top-left-radius: 14px; border-top: 1px solid {t.border_subtle};
+    border-left: 1px solid {t.border_subtle}; }}
+QStackedWidget > QWidget {{ background: transparent; }}
+QListView#imageGrid {{ background-color: {t.bg_surface}; }}
+QPushButton[chip="true"], QPushButton#job_chip {{
+    background-color: {t.bg_raised}; border: 1px solid transparent; border-radius: 15px; min-height: 28px; padding: 0 13px;
+}}
+QPushButton[chip="true"]:hover, QPushButton#job_chip:hover {{ background-color: {t.bg_hover}; }}
+QPushButton[chip="true"]:focus, QPushButton#job_chip:focus {{ border: 1px solid {t.focus}; padding: 0 13px; }}
+QPushButton[chip="true"]::menu-indicator {{ image: none; width: 0; }}
+QPushButton#job_chip {{ background-color: {t.accent_subtle}; font-weight: 600; min-height: 30px; padding-bottom: 3px; }}
+QPushButton {{ background-color: {quiet}; border-color: {t.border_subtle}; border-radius: 8px; }}
+QPushButton:hover {{ border-color: {t.border_strong}; }}
+QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QAbstractSpinBox {{ border-radius: 8px; }}
+QGroupBox {{ background-color: {blend(t.text_primary, t.bg_surface, 0.025)}; border: none; border-radius: 12px; }}
+QSplitter::handle {{ background-color: transparent; }}
+QSplitter::handle:horizontal {{ width: 8px; }}
+QSplitter::handle:vertical {{ height: 8px; }}
+QProgressBar {{ border: none; border-radius: 4px; }}
+"""
+
+
 def overlay_qss() -> str:
     """What is appended to a qt_material stylesheet: the three tweaks the app always added, nothing else. Variants
     and roles do not show under a qt_material theme; the widgets that were styled keep their old inline style
@@ -808,10 +873,10 @@ def apply(app, name: str, defer_stylesheet: bool = False) -> None:
     app.setPalette(_palette(t))
     _current = t
     if defer_stylesheet:
-        _pending_qss = build_qss(t)
+        _pending_qss = _sheet(t)
         return
     _pending_qss = None
-    app.setStyleSheet(build_qss(t))
+    app.setStyleSheet(_sheet(t))
     _after_change(app)
 
 

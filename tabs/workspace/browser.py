@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QItemSelectionModel, QModelIndex, QPersistentModelIndex, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QListView, QMenu, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget)
 
@@ -92,6 +92,8 @@ class DatasetBrowser(QWidget):
         self.btn_desc = QToolButton(text="↓", checkable=True)
         self.btn_desc.setToolTip("Reverse sort order")
         self.btn_desc.toggled.connect(lambda _: self._apply_sort(self.combo_sort.currentText()))
+        self.btn_open.setProperty("studio_hides", True)      # the Studio layout has one folder button for all pages
+        self.btn_recent.setProperty("studio_hides", True)
         for w in (self.btn_open, self.btn_recent, self.chk_recursive):
             bar.addWidget(w)
         bar.addWidget(self.inp_filter, 1)
@@ -139,7 +141,7 @@ class DatasetBrowser(QWidget):
         self.slider.setValue(max(MIN_CARD, min(MAX_CARD, ctx.cfg.get(size_key, DEFAULT_CARD))))
         self.slider.setFixedWidth(150)
         self.slider.setToolTip("Thumbnail size — also Ctrl + mouse wheel over the grid, Ctrl+= / Ctrl+- / Ctrl+0")
-        self.slider.valueChanged.connect(self._set_card_size)
+        self.slider.valueChanged.connect(self._zoom_to)
         bar2.addWidget(self.chk_captions)
         bar2.addWidget(QLabel("Size"))
         bar2.addWidget(self.slider)
@@ -148,13 +150,13 @@ class DatasetBrowser(QWidget):
         self.view = QListView()
         self.view.setModel(self._proxy)
         self.view.setItemDelegate(self.delegate)
+        self.delegate.view = self.view
         self.view.setViewMode(QListView.IconMode)
         self.view.setResizeMode(QListView.Adjust)
         self.view.setMovement(QListView.Static)
         self.view.setUniformItemSizes(True)
         self.view.setSelectionMode(QListView.ExtendedSelection)
-        self.view.setLayoutMode(QListView.Batched)
-        self.view.setBatchSize(200)
+        self.view.setLayoutMode(QListView.SinglePass)      # about 2 ms for 10,000 cards, and zooming needs all of them
         self.view.setMouseTracking(True)
         self.view.setSpacing(0)
         self.view.setVerticalScrollMode(QListView.ScrollPerPixel)
@@ -167,6 +169,7 @@ class DatasetBrowser(QWidget):
         self.view.setObjectName("imageGrid")
         theme.legacy_style(self.view, "grid")
         self.view.viewport().installEventFilter(self)
+        self.view.installEventFilter(self)
         self._deselect = ClickToDeselect(self.view)        # click a selected image again to deselect it
         self._select_toggle = SelectAllToggle(self.view)   # Ctrl+A again deselects all; Ctrl+Shift+A deselects all
         lay.addWidget(self.view, 1)
@@ -174,6 +177,10 @@ class DatasetBrowser(QWidget):
         theme.set_role(self.lbl_status, "secondary", legacy="grid_status")
         lay.addWidget(self.lbl_status)
 
+        from tabs.motion import Spring, WheelGlide
+        self._zoom = Spring(self, self._zoom_step, self._zoom_done, value=self.slider.value(), response=0.20)
+        self._zoom_anchor = None
+        self._glide = WheelGlide(self.view)
         self._size_save_timer = QTimer(self, singleShot=True, interval=600)
         self._size_save_timer.timeout.connect(lambda: ctx.cfg.set(self.size_key, self.slider.value()))
         self._set_card_size(self.slider.value())
@@ -286,12 +293,57 @@ class DatasetBrowser(QWidget):
         self.view.doItemsLayout()
         self._size_save_timer.start()
 
+    def _fit_text(self):
+        """The caption's lines are as tall as the theme's font: size the cards again when that changed."""
+        w = self.delegate.card_width
+        if self.view.gridSize().height() != w + self.delegate.text_height():
+            self._set_card_size(w)
+
+    def _zoom_to(self, w: int):
+        """Glide to a card size, keeping the picture under the pointer (or in the middle) where it is."""
+        if not self.view.isVisible():
+            self._zoom.stop()
+            self._zoom.value = self._zoom.target = float(w)
+            self._set_card_size(w)
+            return
+        if self._zoom_anchor is None:
+            vp = self.view.viewport()
+            pos = vp.mapFromGlobal(QCursor.pos())
+            if not vp.rect().contains(pos):
+                pos = vp.rect().center()
+            index = self.view.indexAt(pos)
+            if index.isValid():
+                r = self.view.visualRect(index)
+                self._zoom_anchor = (QPersistentModelIndex(index), (pos.y() - r.top()) / max(1, r.height()), pos.y())
+        self.delegate.gliding = True
+        self._zoom.to(w)
+
+    def _zoom_step(self, value: float):
+        w = max(MIN_CARD, min(MAX_CARD, round(value)))
+        if w == self.delegate.card_width:
+            return
+        self._set_card_size(w)
+        if self._zoom_anchor and self._zoom_anchor[0].isValid():
+            index, part, y = self._zoom_anchor
+            r = self.view.visualRect(QModelIndex(index))
+            bar = self.view.verticalScrollBar()
+            bar.setValue(bar.value() + round(r.top() + part * r.height() - y))
+
+    def _zoom_done(self):
+        self._zoom_anchor = None
+        self.delegate.settle()
+        self.view.viewport().update()
+
     def zoom(self, direction: int):
         self.slider.setValue(self.slider.value() + direction * ZOOM_STEP)
 
     def eventFilter(self, obj, event):
+        if obj is self.view and event.type() in (QEvent.FontChange, QEvent.StyleChange):
+            QTimer.singleShot(0, self, self._fit_text)         # once the new font is in force
         if obj is self.view.viewport() and event.type() == QEvent.Wheel and event.modifiers() & Qt.ControlModifier:
             self.zoom(1 if event.angleDelta().y() > 0 else -1)
+            return True
+        if obj is self.view.viewport() and event.type() == QEvent.Wheel and self._glide.wheel(event):
             return True
         return super().eventFilter(obj, event)
 

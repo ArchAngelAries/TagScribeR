@@ -90,6 +90,18 @@ def any_running() -> bool:
     return any(t.state in (RUNNING, PAUSING) for t in _ACTIVE)
 
 
+def plain_time(clock: str) -> str:
+    """"1:21:27" -> "1 h 21 min", "21:27" -> "21 min", "00:40" -> "1 min"; "" for a time that is not known yet."""
+    parts = clock.split(":")
+    if not (2 <= len(parts) <= 3 and all(p.isdigit() for p in parts)):
+        return ""
+    h, m, s = ([0] + [int(p) for p in parts])[-3:]
+    if s >= 30 or not (h or m):
+        m += 1
+    h, m = h + m // 60, m % 60
+    return f"{h} h {m} min" if h else f"{m} min"
+
+
 class TrainTab(QWidget):
     def __init__(self):
         super().__init__()
@@ -906,6 +918,13 @@ class TrainTab(QWidget):
             icons.set(b, ic)
             row.addWidget(b)
         lay.addLayout(row)
+        self.lbl_headline = QLabel()            # the run in one plain sentence (Studio layout)
+        self.lbl_headline.setObjectName("headline")
+        self.lbl_headline.setWordWrap(True)
+        self.lbl_headline.setProperty("studio_only", True)
+        self.lbl_headline.hide()
+        lay.addWidget(self.lbl_headline)
+        self._last_step = None
         self.lbl_status = QLabel("Idle")
         self.lbl_status.setWordWrap(True)
         lay.addWidget(self.lbl_status)
@@ -1154,6 +1173,19 @@ class TrainTab(QWidget):
                 self._console(line)
             self._on_update(u)
 
+    def headline(self) -> str:
+        """What the run is doing, as one would say it: step, epoch and time left. The figures stay in the line below."""
+        if self.state == PAUSED:
+            return "Paused"
+        if self.state not in (RUNNING, PAUSING):
+            return ""
+        u = self._last_step
+        if self.stage_label() != "Training" or not u:
+            return self.stage_label() or "Starting"
+        text = f"Step {u['step']:,} of {u['total_steps']:,} · epoch {u['epoch']} of {u['total_epochs']}"
+        left = plain_time(u["eta_text"])
+        return text + (" · pausing after this epoch" if self.state == PAUSING else f" · about {left} left" if left else "")
+
     def _on_update(self, u):
         if not u:
             return
@@ -1165,6 +1197,8 @@ class TrainTab(QWidget):
         elif k == "training":
             self.progress.setRange(0, u["total_steps"])
             self.progress.setValue(u["step"])
+            self._last_step = u
+            self.lbl_headline.setText(self.headline())
             loss = f" · loss {u['average_loss_text']}" if u.get("average_loss_text") else ""
             self.lbl_status.setText(f"Training - epoch {u['epoch']}/{u['total_epochs']} · step {u['step']}/"
                                     f"{u['total_steps']} · {u['speed_text']} · ETA {u['eta_text']}{loss}"

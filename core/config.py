@@ -29,6 +29,8 @@ DEFAULTS: dict[str, Any] = {
     # Appearance
     "ui.theme": "dark_teal.xml",
     "ui.thumbnail_size": 220,
+    "ui.layout": "classic",          # classic | studio (tabs/shell.py)
+    "ui.motion": "auto",             # auto (follow the system) | on | off (tabs/motion.py)
     "ui.text_heights": {},           # text boxes the user made taller or shorter (tabs/expand.py)
     "health.resolution": 1024,
     "health.similarity": 6,

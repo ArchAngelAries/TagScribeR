@@ -457,6 +457,13 @@ that opens the text in a large editor; <b>F4</b> does the same.</li>
 <li><b>Themes</b> — light and dark themes in Settings → Appearance → Theme. A theme applies at once, without a
 restart. <i>TagScribeR dark</i> and <i>TagScribeR light</i> are the new themes with larger, clearer controls;
 <i>dark_teal</i> is the classic look and stays the default, and the other classic themes stay available.</li>
+<li><b>Studio layout</b>: Settings → Appearance → Layout. A narrow rail replaces the sidebar, and one bar on top
+shows the open folder (click it to switch), how many pictures there are, how many still need a caption or a save
+(click a number to see just those), the running job with its progress, and search. During training the run is also
+told in one sentence: step, epoch and time left. <i>Classic</i> is the layout TagScribeR always had and stays the
+default; you can switch at any time and nothing else changes.</li>
+<li><b>Motion</b>: zooming the grid keeps the picture under the pointer in place, and scrolling, sections and pages
+glide. <i>Follow the system</i> obeys Windows' Animation effects switch; <i>Off</i> makes everything arrive at once.</li>
 <li><b>Scrolling never changes a setting.</b> The mouse wheel over a dropdown, number box or slider scrolls the
 panel it sits in; click the control first (or Tab to it) to change it with the wheel.</li>
 <li>Every tool can be driven from the keyboard — see <i>Keyboard shortcuts</i>.</li>

@@ -40,6 +40,7 @@ class SettingsTab(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         container = QWidget()
+        container.setProperty("measure", 860)
         scroll.setWidget(container)
         main = QVBoxLayout(container)
         main.setSpacing(16)
@@ -63,6 +64,27 @@ class SettingsTab(QWidget):
             "The dark_... and light_... entries are the classic themes. dark_teal is the look TagScribeR always had.")
         self.combo_theme.currentIndexChanged.connect(self._on_theme)
         f_app.addRow("Theme:", self.combo_theme)
+        from tabs import motion, shell
+        self.combo_layout = QComboBox()
+        for label, value in shell.CHOICES:
+            self.combo_layout.addItem(label, value)
+        self.combo_layout.setCurrentIndex(max(0, self.combo_layout.findData(self.cfg.get(shell.KEY))))
+        self.combo_layout.setToolTip(
+            "Classic: the sidebar and toolbars TagScribeR always had.\n"
+            "Studio: a narrow rail and one bar on top with the open folder, what is left to caption or save, the running "
+            "job and search. Pictures and forms get the room. It is drawn with TagScribeR dark or light, so choosing it "
+            "also switches a classic theme to TagScribeR dark; going back to Classic brings your theme back.")
+        self.combo_layout.currentIndexChanged.connect(self._on_layout)
+        f_app.addRow("Layout:", self.combo_layout)
+        self.combo_motion = QComboBox()
+        for label, value in motion.CHOICES:
+            self.combo_motion.addItem(label, value)
+        self.combo_motion.setCurrentIndex(max(0, self.combo_motion.findData(self.cfg.get(motion.KEY))))
+        self.combo_motion.setToolTip("Whether zooming, scrolling, sections and pages glide or arrive at once. "
+                                     "“Follow the system” obeys Windows' Animation effects switch.")
+        self.combo_motion.currentIndexChanged.connect(
+            lambda: self.cfg.set(motion.KEY, self.combo_motion.currentData()))
+        f_app.addRow("Motion:", self.combo_motion)
         self.combo_scale = QComboBox()
         for pct in (100, 115, 125, 150, 175, 200):
             self.combo_scale.addItem(f"{pct}%", pct / 100)
@@ -160,6 +182,20 @@ class SettingsTab(QWidget):
         theme = self.combo_theme.currentData()
         apply_theme(theme)
         self.cfg.set("ui.theme", theme)
+
+    def _on_layout(self, _index: int = 0):
+        from tabs import shell
+        studio = self.combo_layout.currentData() == "studio"
+        current = self.combo_theme.currentData()
+        if studio and not ui_theme.is_token_theme(current):
+            self.cfg.set("ui.classic_theme", current)
+            self.combo_theme.setCurrentIndex(self.combo_theme.findData("tagscriber_dark"))
+        elif not studio and self.cfg.get("ui.classic_theme", ""):
+            i = self.combo_theme.findData(self.cfg.get("ui.classic_theme"))
+            self.cfg.set("ui.classic_theme", "")
+            if i >= 0:
+                self.combo_theme.setCurrentIndex(i)
+        shell.set_layout(self.combo_layout.currentData())
 
     def _on_scale(self):
         value = self.combo_scale.currentData()

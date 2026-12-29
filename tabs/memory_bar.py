@@ -84,7 +84,11 @@ class _Segment(QWidget):
         grad.setColorAt(0.0, self.c_start)
         grad.setColorAt(1.0, self.c_end)
         fill = QRectF(0, 1, w * frac, h - 2)
-        p.fillRect(fill, grad)
+        if theme.is_studio():               # quiet until it matters: one tint, amber when nearly full
+            p.fillRect(fill, QColor(theme.blend(theme.color("warning" if frac >= 0.92 else "accent"),
+                                                theme.color("bar_track"), 0.32)))
+        else:
+            p.fillRect(fill, grad)
         if self.peak and self.total:
             px = int(w * max(0.0, min(1.0, self.peak / self.total)))
             p.setPen(QPen(theme.qcolor("bar_text"), 2))
@@ -92,7 +96,9 @@ class _Segment(QWidget):
         # the figures cross the fill and the empty track: each part is written in the colour that reads on it
         for clip, key in ((fill, "bar_text_on_fill"), (QRectF(fill.right(), 0, w - fill.right(), h), "bar_text")):
             p.setClipRect(clip)
-            if key == "bar_text_on_fill" and not theme.is_legacy():
+            if theme.is_studio():
+                p.setPen(theme.qcolor("bar_text"))
+            elif key == "bar_text_on_fill" and not theme.is_legacy():
                 p.setPen(QColor(self._text_on_fill(w, fill.right(), p.fontMetrics().horizontalAdvance(self.text()))))
             else:
                 p.setPen(theme.qcolor(key))

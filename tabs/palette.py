@@ -66,6 +66,7 @@ class CommandPalette(QDialog):
         theme.legacy_style(self, "palette")
         lay = QVBoxLayout(self)
         self.input = QLineEdit()
+        self.input.setProperty("no_expand", True)
         self.input.setPlaceholderText("Type a command… (e.g. 'missing', 'save', 'health', 'help filter')")
         self.input.textChanged.connect(self._refresh)
         self.input.returnPressed.connect(self._run_current)

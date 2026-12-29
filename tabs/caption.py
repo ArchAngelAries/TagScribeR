@@ -370,6 +370,7 @@ class CaptionTab(QWidget):
         form = QFormLayout()
         self.inp_api_url = QLineEdit("http://127.0.0.1:1234/v1")
         self.inp_api_key = QLineEdit()
+        self.inp_api_key.setProperty("no_expand", True)          # a key is never shown large
         self.inp_api_key.setEchoMode(QLineEdit.Password)
         self.inp_api_key.setPlaceholderText("not needed for local servers")
         self._key_host = ""      # host the key in the field was entered for

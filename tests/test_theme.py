@@ -455,6 +455,19 @@ OLD_QSS = {
     "teal": "background-color: #00897b; color: white; font-weight: bold; padding: 6px;",
     "run": "background-color: #d63031; font-weight: bold; font-size: 14px;",
     "abort": "background-color: #ff4757; font-weight: bold; font-size: 14px;",
+    # the image grid, its toolbar, the inspector and the tag bubbles, which followed the themes later
+    "open": "background-color: #00b894; color: white; font-weight: bold;",
+    "save": "background-color: #0984e3; color: white; font-weight: bold;",
+    "grid": "QListView { background-color: #1f1f1f; border: none; }",
+    "grid_status": "color: #9a9a9a; padding: 2px;",
+    "image_info": "color: #9a9a9a; font-size: 11px;",
+    "counts": "color: #777; font-size: 10px;",
+    "counts_over": "color: #fdcb6e; font-size: 10px;",
+    "remove_text": "color: #ff7675;",
+    "bubble": "TagBubble { background-color: #2b2b2b; border: 1px solid #3c3c3c; border-radius: 12px; padding: 2px; }"
+              " QLabel { color: #dddddd; font-weight: bold; padding-left: 5px; }"
+              " QPushButton { background-color: transparent; color: #888; border: none; font-weight: bold;"
+              " border-radius: 8px; } QPushButton:hover { background-color: #d63031; color: white; }",
 }
 OLD_COLORS = {      # the literals of the painters, item colours and the help page, by use
     "chart_bg": "#1e1e1e", "chart_frame": "#555555", "chart_grid": "#333333", "chart_text": "#aaaaaa",
@@ -465,6 +478,8 @@ OLD_COLORS = {      # the literals of the painters, item colours and the help pa
     "diff_add": "#55efc4", "diff_del": "#ff7675", "diff_same": "#cfcfcf", "diff_empty": "#777777",
     "help_h2": "#00b894", "help_h3": "#d0d0d0", "help_code": "#fdcb6e", "help_code_bg": "#2b2b2b",
     "list_header": "#a0a0a4", "icon": "#dddddd", "icon_nav": "#dddddd",
+    "card_bg": "#2b2b2b", "card_hover": "#333638", "card_well": "#1e1e1e", "card_select": "#00b894",
+    "card_unsaved": "#fdcb6e", "card_missing": "#d63031", "card_text": "#d0d0d0", "card_subtle": "#8a8a8a",
 }
 
 

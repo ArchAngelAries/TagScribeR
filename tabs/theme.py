@@ -99,6 +99,8 @@ PAINT_KEYS = {
     "diff_add": "success", "diff_del": "danger", "diff_same": "text_primary", "diff_empty": "text_disabled",
     "help_h2": "accent", "help_h3": "text_primary", "help_code": "text_primary", "help_code_bg": "bg_hover",
     "list_header": "text_secondary", "icon": "text_primary", "icon_nav": "text_secondary",
+    "card_bg": "bg_raised", "card_hover": "bg_hover", "card_well": "bg_image", "card_select": "accent",
+    "card_unsaved": "warning", "card_missing": "danger", "card_text": "text_primary", "card_subtle": "text_secondary",
 }
 
 DARK = Tokens(
@@ -134,6 +136,8 @@ LEGACY_COLORS = {
     "diff_add": "#55efc4", "diff_del": "#ff7675", "diff_same": "#cfcfcf", "diff_empty": "#777777",
     "help_h2": "#00b894", "help_h3": "#d0d0d0", "help_code": "#fdcb6e", "help_code_bg": "#2b2b2b",
     "list_header": "#a0a0a4", "icon": "#dddddd", "icon_nav": "#dddddd",
+    "card_bg": "#2b2b2b", "card_hover": "#333638", "card_well": "#1e1e1e", "card_select": "#00b894",
+    "card_unsaved": "#fdcb6e", "card_missing": "#d63031", "card_text": "#d0d0d0", "card_subtle": "#8a8a8a",
 }
 LEGACY = replace(DARK, name="legacy", label="qt_material", bg_app="#1e1e1e", bg_surface="#232323",
                  bg_raised="#2b2b2b", bg_hover="#333333", border_subtle="#2c2c2c", border_strong="#3c3c3c",
@@ -168,6 +172,31 @@ LEGACY_QSS = {
     "support_link": "QPushButton { background-color: #232323; color: #8a8a8a; border: none; padding: 5px 6px;"
                     " font-size: 11px; }"
                     "QPushButton:hover { background-color: #333; color: white; }",
+    "open": _ACCENT_BTN,
+    "save": "background-color: #0984e3; color: white; font-weight: bold;",
+    "grid": "QListView { background-color: #1f1f1f; border: none; }",
+    "grid_status": "color: #9a9a9a; padding: 2px;",
+    "image_info": "color: #9a9a9a; font-size: 11px;",
+    "counts": "color: #777; font-size: 10px;",
+    "counts_over": "color: #fdcb6e; font-size: 10px;",
+    "remove_text": "color: #ff7675;",
+    "bubble": """
+            TagBubble {
+                background-color: #2b2b2b;
+                border: 1px solid #3c3c3c;
+                border-radius: 12px;
+                padding: 2px;
+            }
+            QLabel { color: #dddddd; font-weight: bold; padding-left: 5px; }
+            QPushButton {
+                background-color: transparent;
+                color: #888;
+                border: none;
+                font-weight: bold;
+                border-radius: 8px;
+            }
+            QPushButton:hover { background-color: #d63031; color: white; }
+        """,
     "preview": "background-color: #1a1a1a; border-radius: 6px; color: #777;",
     "preview_plain": "background-color: #1a1a1a; border-radius: 6px;",
     "text_current": "QTextBrowser { color: #bbb; background-color: #1e1e1e; }",
@@ -635,6 +664,12 @@ QListView, QTreeView, QTableView, QListWidget, QTreeWidget, QTableWidget {{
 QListView:focus, QTreeView:focus, QTableView:focus, QListWidget:focus, QTreeWidget:focus, QTableWidget:focus {{
     border: 2px solid {t.focus};
 }}
+QListView#imageGrid {{ background-color: {t.bg_app}; border: none; }}
+TagBubble {{ background-color: {t.bg_raised}; border: 1px solid {t.border_subtle}; border-radius: 12px; padding: 2px; }}
+TagBubble QLabel {{ color: {t.text_primary}; padding-left: 5px; }}
+TagBubble QPushButton {{ background-color: transparent; color: {t.text_secondary}; border: none; border-radius: 8px;
+    padding: 0; min-height: 0; min-width: 0; }}
+TagBubble QPushButton:hover {{ background-color: {t.danger}; color: {t.text_on_accent}; }}
 QListView::item, QTreeView::item, QListWidget::item, QTreeWidget::item {{ padding: 3px {s4}px; }}
 QListView::item:hover, QTreeView::item:hover, QTableView::item:hover {{ background-color: {t.bg_hover}; }}
 QListView::item:selected, QTreeView::item:selected, QTableView::item:selected {{

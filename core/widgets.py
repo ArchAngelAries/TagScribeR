@@ -69,23 +69,8 @@ class TagBubble(QFrame):
     def __init__(self, text):
         super().__init__()
         self.text = text
-        self.setStyleSheet("""
-            TagBubble {
-                background-color: #2b2b2b;
-                border: 1px solid #3c3c3c;
-                border-radius: 12px;
-                padding: 2px;
-            }
-            QLabel { color: #dddddd; font-weight: bold; padding-left: 5px; }
-            QPushButton {
-                background-color: transparent;
-                color: #888;
-                border: none;
-                font-weight: bold;
-                border-radius: 8px;
-            }
-            QPushButton:hover { background-color: #d63031; color: white; }
-        """)
+        from tabs import theme
+        theme.legacy_style(self, "bubble")           # a token theme styles it in its stylesheet
         
         layout = QHBoxLayout(self)
         layout.setContentsMargins(5, 2, 5, 2)

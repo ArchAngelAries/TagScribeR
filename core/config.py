@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
     # Appearance
     "ui.theme": "dark_teal.xml",
     "ui.thumbnail_size": 220,
+    "ui.text_heights": {},           # text boxes the user made taller or shorter (tabs/expand.py)
     "health.resolution": 1024,
     "health.similarity": 6,
     "ui.scale": 1.0,                 # whole-interface zoom (accessibility); applied at startup

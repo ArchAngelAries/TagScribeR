@@ -5,19 +5,21 @@ from PySide6.QtCore import QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
+from tabs import theme
 from tabs.workspace.model import ENTRY_ROLE
 
-CARD_BG = QColor("#2b2b2b")
-CARD_HOVER = QColor("#333638")
-THUMB_BG = QColor("#1e1e1e")
-ACCENT = QColor("#00b894")
-UNSAVED = QColor("#fdcb6e")
-MISSING = QColor("#d63031")
-TEXT = QColor("#d0d0d0")
-SUBTLE = QColor("#8a8a8a")
+# The marks on a picture. Under a qt_material theme they are the filled pills they always were. Under a token theme a mark is
+# a dark pill whose text carries the meaning, bright enough for that pill in the light themes too, so a wall of pictures
+# is not a wall of coloured labels.
+PILL = QColor(20, 20, 20, 205)
+MARKS = {"missing": QColor("#f0c35a"), "failed": QColor("#ff8471"), "working": QColor("#93d5ec"),
+         "review": QColor("#93d5ec"), "queued": QColor("#d0d0d0"), "flag": QColor("#f3f3f3")}
+LEGACY_MARKS = {"missing": QColor("#d63031"), "failed": QColor("#d63031"), "working": QColor("#b7791f"),
+                "review": QColor("#00897b"), "queued": QColor(60, 60, 60, 220), "flag": QColor(155, 89, 182, 220)}
 
 
 class CardDelegate(QStyledItemDelegate):
+    _colors_of = None
     TEXT_LINES = 3
 
     def __init__(self, loader, parent=None, job_state: dict | None = None):
@@ -81,6 +83,7 @@ class CardDelegate(QStyledItemDelegate):
         if e is None:
             return
         fm, fm_small = self._metrics()
+        card_bg, card_hover, well, accent, unsaved, missing, text_color, subtle = self._card_colors()
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -90,13 +93,13 @@ class CardDelegate(QStyledItemDelegate):
 
         path = QPainterPath()
         path.addRoundedRect(QRectF(r), 8, 8)
-        painter.fillPath(path, CARD_HOVER if hover and not selected else CARD_BG)
+        painter.fillPath(path, card_hover if hover and not selected else card_bg)
         job = self.job_state.get(e.key)
-        job_color = UNSAVED if job == "working" else MISSING if job == "failed" else None
+        job_color = unsaved if job == "working" else missing if job == "failed" else None
         if selected:
             # selection outline on the card edge; a job outline (red when failed) sits just inside it,
             # so a failed and selected card shows both
-            painter.setPen(QPen(ACCENT, 2.5))
+            painter.setPen(QPen(accent, 2.5))
             painter.drawPath(path)
             if job_color is not None:
                 inner = QPainterPath()
@@ -110,7 +113,7 @@ class CardDelegate(QStyledItemDelegate):
         # Thumbnail
         side = r.width() - 10
         thumb_rect = QRect(r.left() + 5, r.top() + 5, side, side)
-        painter.fillRect(thumb_rect, THUMB_BG)
+        painter.fillRect(thumb_rect, well)
         dpr = painter.device().devicePixelRatioF() if painter.device() else 1.0
         pm = self.loader.pixmap(e.key, e.mtime, e.file_size, int(side * dpr))
         if pm is not None:
@@ -119,7 +122,7 @@ class CardDelegate(QStyledItemDelegate):
             target.moveCenter(thumb_rect.center())
             painter.drawPixmap(target, pm)
         else:
-            painter.setPen(SUBTLE)
+            painter.setPen(subtle)
             painter.setFont(self._small)
             label = "Unreadable image" if self.loader.is_failed(e.key) else "…"
             painter.drawText(thumb_rect, Qt.AlignCenter, label)
@@ -127,11 +130,11 @@ class CardDelegate(QStyledItemDelegate):
         # Badges
         painter.setFont(self._small)
         if e.dirty:
-            painter.setBrush(UNSAVED)
+            painter.setBrush(unsaved)
             painter.setPen(Qt.NoPen)
             painter.drawEllipse(thumb_rect.left() + 6, thumb_rect.top() + 6, 10, 10)
         if not e.has_caption:
-            self._pill(painter, "NO CAPTION", MISSING, thumb_rect.left() + (22 if e.dirty else 6), thumb_rect.top() + 4)
+            self._mark(painter, "NO CAPTION", "missing", thumb_rect.left() + (22 if e.dirty else 6), thumb_rect.top() + 4)
         if getattr(e, "flags", None):
             names = {"duplicate": "DUPLICATE", "similar": "SIMILAR", "blurry": "BLURRY", "lowres": "LOW-RES",
                      "crop": "CROP"}
@@ -143,14 +146,12 @@ class CardDelegate(QStyledItemDelegate):
                 w = self._advance(label) + 14
                 if x + w > thumb_rect.right() - 2 and x > thumb_rect.left() + 4:
                     x, y = thumb_rect.left() + 4, y - row
-                self._pill(painter, label, QColor(155, 89, 182, 220), x, y)
+                self._mark(painter, label, "flag", x, y)
                 x += w
         if job:
             label = {"working": "AI WORKING…", "queued": "QUEUED", "failed": "FAILED",
                      "review": "REVIEW"}.get(job, job.upper())
-            color = {"working": QColor("#b7791f"), "queued": QColor(60, 60, 60, 220), "failed": MISSING,
-                     "review": QColor("#00897b")}.get(job, SUBTLE)
-            self._pill(painter, label, color, thumb_rect.right() - self._advance(label) - 14, thumb_rect.top() + 4)
+            self._mark(painter, label, job, thumb_rect.right() - self._advance(label) - 14, thumb_rect.top() + 4)
         if e.width:
             dims = f"{e.width}×{e.height}"
             self._pill(painter, dims, QColor(0, 0, 0, 150), thumb_rect.right() - self._advance(dims) - 14,
@@ -158,17 +159,26 @@ class CardDelegate(QStyledItemDelegate):
 
         # Text
         y = thumb_rect.bottom() + 6
-        painter.setPen(SUBTLE)
+        painter.setPen(subtle)
         painter.drawText(QRect(r.left() + 6, y, r.width() - 12, fm_small.height()), Qt.AlignLeft | Qt.AlignVCenter,
                          self._elided_name(e, fm_small, r.width() - 12))
         if self.show_captions:
             y += fm_small.height() + 2
             painter.setFont(self._font)
-            painter.setPen(TEXT if e.has_caption else SUBTLE)
+            painter.setPen(text_color if e.has_caption else subtle)
             text_rect = QRect(r.left() + 6, y, r.width() - 12, fm.lineSpacing() * self.TEXT_LINES)
             painter.drawText(text_rect, Qt.TextWordWrap | Qt.AlignTop | Qt.AlignLeft,
                              self._elided_caption(e, fm, text_rect.width()))
         painter.restore()
+
+    def _card_colors(self) -> tuple:
+        """The theme's card colours, looked up once per theme: this runs for every card on every repaint."""
+        now = theme.tokens()
+        if self._colors_of is not now:
+            self._colors_of = now
+            self._colors = tuple(theme.qcolor(f"card_{k}") for k in (
+                "bg", "hover", "well", "select", "unsaved", "missing", "text", "subtle"))
+        return self._colors
 
     def _elided_caption(self, e, fm: QFontMetrics, width: int) -> str:
         """The caption cut to the card, from the cache while the text, the card width and the fonts are unchanged."""
@@ -193,13 +203,19 @@ class CardDelegate(QStyledItemDelegate):
         self._elided_names[e.key] = (e.name, width, out)
         return out
 
-    def _pill(self, painter: QPainter, text: str, color: QColor, x: int, y: int) -> None:
+    def _mark(self, painter: QPainter, text: str, kind: str, x: int, y: int) -> None:
+        if theme.is_legacy():
+            self._pill(painter, text, LEGACY_MARKS.get(kind, theme.qcolor("card_subtle")), x, y)
+        else:
+            self._pill(painter, text, PILL, x, y, MARKS.get(kind, MARKS["queued"]))
+
+    def _pill(self, painter: QPainter, text: str, color: QColor, x: int, y: int, ink=Qt.white) -> None:
         fm = self._metrics()[1]
         rect = QRectF(x, y, self._advance(text) + 10, fm.height() + 2)
         p = QPainterPath()
         p.addRoundedRect(rect, 4, 4)
         painter.fillPath(p, color)
-        painter.setPen(Qt.white)
+        painter.setPen(ink)
         painter.drawText(rect, Qt.AlignCenter, text)
 
     def _elide_lines(self, text: str, fm: QFontMetrics, width: int) -> str:

@@ -317,6 +317,7 @@ class TrainTab(QWidget):
                 w.valueChanged.connect(self._changed)
             elif p.kind == P.FLOAT:
                 w = QLineEdit()
+                w.setProperty("no_expand", True)
                 w.textChanged.connect(self._changed)
             elif p.kind == P.CHOICE:
                 w = QComboBox()
@@ -326,6 +327,7 @@ class TrainTab(QWidget):
             elif p.kind == P.MULTILINE:
                 w = QPlainTextEdit()
                 w.setMaximumHeight(90)
+                w.setProperty("field_name", f"TrainTab.{p.key}")
                 w.textChanged.connect(self._changed)
             elif p.kind in (P.PATH, P.DIR):
                 w = QLineEdit()

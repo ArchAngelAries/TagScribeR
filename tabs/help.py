@@ -66,6 +66,7 @@ class HelpDialog(QDialog):
         lay = QHBoxLayout(self)
         left = QVBoxLayout()
         self.search = QLineEdit()
+        self.search.setProperty("no_expand", True)
         self.search.setPlaceholderText("Search help…")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)

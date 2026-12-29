@@ -10,6 +10,7 @@ HOTKEYS: list[tuple[str, str, str]] = [
     ("Global", "Ctrl+1 … Ctrl+7", "Switch tab (Gallery, Auto Caption, Editor, Datasets, Metadata, Train, Settings)"),
     ("Global", "F1", "Help for the current tab"),
     ("Global", "Ctrl+K  (or Ctrl+Shift+P)", "Command palette — type to find and run any action, filter or help topic"),
+    ("Global", "F4  (in a one-line text field)", "Open the field's text in a large editor"),
     ("Image grid", "Click / Ctrl+Click / Shift+Click", "Select / add to selection / select a range"),
     ("Image grid", "Click a selected image", "Deselect it (the rest stay selected)"),
     ("Image grid", "Arrow keys", "Move between images"),
@@ -450,6 +451,9 @@ starting caption for images without one (or replace existing captions). Results 
 Restart TagScribeR to apply.</li>
 <li><b>Thumbnail size</b> — Size slider, Ctrl + mouse wheel, Ctrl+= / Ctrl+- in any image grid. Larger cards load sharper
 thumbnails and slightly larger caption text.</li>
+<li><b>Bigger text fields</b>: every text box has a small handle at its bottom edge. Drag it to make the box taller or
+shorter (the size is remembered), double-click it for the usual size. A one-line field has a button at its right end
+that opens the text in a large editor; <b>F4</b> does the same.</li>
 <li><b>Themes</b> — light and dark themes in Settings → Appearance → Theme. A theme applies at once, without a
 restart. <i>TagScribeR dark</i> and <i>TagScribeR light</i> are the new themes with larger, clearer controls;
 <i>dark_teal</i> is the classic look and stays the default, and the other classic themes stay available.</li>

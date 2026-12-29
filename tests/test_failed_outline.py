@@ -6,8 +6,11 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionViewItem
 
-from tabs.workspace.delegate import ACCENT, MISSING, CardDelegate
+from tabs import theme
+from tabs.workspace.delegate import CardDelegate
 from tabs.workspace.model import ENTRY_ROLE
+
+ACCENT, MISSING = QColor(theme.LEGACY.color("card_select")), QColor(theme.LEGACY.color("card_missing"))
 
 
 @pytest.fixture(scope="module")
@@ -54,6 +57,12 @@ def _near(img, color, y, x_range):
         if abs(c.red() - color.red()) + abs(c.green() - color.green()) + abs(c.blue() - color.blue()) < 60:
             return True
     return False
+
+
+@pytest.fixture(autouse=True)
+def classic_look(app):
+    """The colours above are the classic look's; another test may have left a token theme on."""
+    theme.set_legacy(app, theme.DEFAULT_MATERIAL)
 
 
 @pytest.mark.parametrize("width", [120, 220, 400])

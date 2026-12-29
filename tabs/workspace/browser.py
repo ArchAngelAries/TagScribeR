@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QListView, QMenu, QPushButton, QSlider, QToolButton, QVBoxLayout, QWidget)
 
 from core.query import compile_query
+from tabs import theme
 from tabs.common import ClickToDeselect, SelectAllToggle, confirm
 from tabs.workspace.context import WorkspaceContext
 from tabs.workspace.delegate import CardDelegate
@@ -62,7 +63,7 @@ class DatasetBrowser(QWidget):
         bar = QHBoxLayout()
         self.btn_open = QPushButton("📂 Open Folder")
         self.btn_open.setToolTip("Open a dataset folder (Ctrl+O). It opens in every tab.")
-        self.btn_open.setStyleSheet("background-color: #00b894; color: white; font-weight: bold;")
+        theme.set_variant(self.btn_open, "secondary", legacy="open")
         self.btn_open.clicked.connect(self.select_folder)
         self.btn_recent = QToolButton()
         from tabs import icons
@@ -77,6 +78,7 @@ class DatasetBrowser(QWidget):
         self.chk_recursive.setToolTip("Also load images from subfolders (applies when a folder is opened)")
         self.chk_recursive.setChecked(ctx.cfg.get("ui.recursive_scan", False))
         self.inp_filter = QLineEdit()
+        self.inp_filter.setProperty("no_expand", True)
         self.inp_filter.setPlaceholderText("Filter…  e.g.  tag:1girl -tag:blurry missing:caption res:<768   (Ctrl+F)")
         self.inp_filter.setToolTip(QUERY_HELP)
         self.inp_filter.setClearButtonEnabled(True)
@@ -117,7 +119,7 @@ class DatasetBrowser(QWidget):
         ctx.undo_stack.undoTextChanged.connect(self._undo_text)   # methods, not lambdas: Qt drops them with
         ctx.undo_stack.redoTextChanged.connect(self._redo_text)   # the panel; the undo stack outlives it
         self.btn_save = QPushButton("💾 Save")
-        self.btn_save.setStyleSheet("background-color: #0984e3; color: white; font-weight: bold;")
+        theme.set_variant(self.btn_save, "primary", legacy="save")
         self.btn_save.setToolTip("Save changed captions to disk (Ctrl+S). Previous versions are backed up.")
         self.btn_save.clicked.connect(self.save)
         self.btn_collection = QPushButton("📦 Copy to Collection")
@@ -162,13 +164,14 @@ class DatasetBrowser(QWidget):
         self.view.selectionModel().selectionChanged.connect(self._on_selection)
         self.view.selectionModel().currentChanged.connect(
             lambda cur, _prev: cur.isValid() and self.current_changed.emit(cur.data(KEY_ROLE)))
-        self.view.setStyleSheet("QListView { background-color: #1f1f1f; border: none; }")
+        self.view.setObjectName("imageGrid")
+        theme.legacy_style(self.view, "grid")
         self.view.viewport().installEventFilter(self)
         self._deselect = ClickToDeselect(self.view)        # click a selected image again to deselect it
         self._select_toggle = SelectAllToggle(self.view)   # Ctrl+A again deselects all; Ctrl+Shift+A deselects all
         lay.addWidget(self.view, 1)
         self.lbl_status = QLabel("Open a folder to start.")
-        self.lbl_status.setStyleSheet("color: #9a9a9a; padding: 2px;")
+        theme.set_role(self.lbl_status, "secondary", legacy="grid_status")
         lay.addWidget(self.lbl_status)
 
         self._size_save_timer = QTimer(self, singleShot=True, interval=600)
@@ -346,7 +349,7 @@ class DatasetBrowser(QWidget):
         self.update_status()
 
     def _show_filter_errors(self, errors: list[str]) -> None:
-        self.inp_filter.setStyleSheet("QLineEdit { border: 1px solid #d63031; }" if errors else "")
+        self.inp_filter.setStyleSheet(f"QLineEdit {{ border: 1px solid {theme.color('card_missing')}; }}" if errors else "")
         self.inp_filter.setToolTip(("\n".join(errors) + "\n\n" if errors else "") + QUERY_HELP)
 
     # ------------------------------------------------------------------ selection

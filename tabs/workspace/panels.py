@@ -11,6 +11,7 @@ from core import captions
 from core.dataset_session import Entry
 from core.image_utils import load_qimage
 from core.widgets import TagEditorWidget
+from tabs import theme
 from tabs.common import CollapsibleSection, hint_label, run_in_background
 
 
@@ -43,7 +44,7 @@ class InspectorPanel(QWidget):
         self.preview = QLabel("Select an image")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(260)
-        self.preview.setStyleSheet("background-color: #1a1a1a; border-radius: 6px; color: #777;")
+        theme.set_surface(self.preview, "image", legacy="preview")
         lay.addWidget(self.preview, 1)
 
         nav = QHBoxLayout()
@@ -53,7 +54,7 @@ class InspectorPanel(QWidget):
         self.btn_prev.clicked.connect(lambda: self.navigate.emit(-1))
         self.lbl_info = QLabel("")
         self.lbl_info.setWordWrap(True)
-        self.lbl_info.setStyleSheet("color: #9a9a9a; font-size: 11px;")
+        theme.set_role(self.lbl_info, "secondary", legacy="image_info")
         self.btn_next = QPushButton("▶")
         self.btn_next.setToolTip("Next image (Ctrl+Down)")
         self.btn_next.setFixedWidth(36)
@@ -69,7 +70,7 @@ class InspectorPanel(QWidget):
         self.editor.textChanged.connect(self._on_typing)
         lay.addWidget(self.editor)
         self.lbl_counts = QLabel("")
-        self.lbl_counts.setStyleSheet("color: #777; font-size: 10px;")
+        theme.set_role(self.lbl_counts, "secondary", legacy="counts")
         self.lbl_counts.setAlignment(Qt.AlignRight)
         lay.addWidget(self.lbl_counts)
 
@@ -179,7 +180,7 @@ class InspectorPanel(QWidget):
         over = tokens > 75
         self.lbl_counts.setText(f"{len(captions.split_tags(t))} tags · {len(t.split())} words · "
                                 f"≈{tokens} CLIP tokens" + (" — over SD1.5/SDXL's 75-token chunk" if over else ""))
-        self.lbl_counts.setStyleSheet(f"color: {'#fdcb6e' if over else '#777'}; font-size: 10px;")
+        theme.set_role(self.lbl_counts, "warning" if over else "secondary", legacy="counts_over" if over else "counts")
         self.lbl_counts.setToolTip("Estimated CLIP tokens. SD1.5/SDXL read captions in 75-token chunks — text past "
                                    "the first chunk has less influence unless your trainer uses longer contexts. "
                                    "Flux, Qwen-Image and other T5/LLM-encoder models accept much longer captions.")
@@ -361,7 +362,7 @@ class BatchPanel(QWidget):
         b_ascii.setToolTip("é → e, ü → u (some trainers' tokenizers dislike accents)")
         b_ascii.clicked.connect(lambda: self._emit("Convert to ASCII", captions.to_ascii))
         b_clear = QPushButton("Clear captions…")
-        b_clear.setStyleSheet("color: #ff7675;")
+        theme.set_role(b_clear, "danger", legacy="remove_text")
         b_clear.clicked.connect(lambda: self._emit("Clear captions", lambda t: ""))
         row = QHBoxLayout()
         row.addWidget(b_norm)
@@ -374,7 +375,7 @@ class BatchPanel(QWidget):
         g = QGroupBox("AI tagging")
         v = QVBoxLayout(g)
         self.btn_auto = QPushButton("✨ Auto Tag (WD tagger)…")
-        self.btn_auto.setStyleSheet("background-color: #6c5ce7; color: white; font-weight: bold; padding: 6px;")
+        theme.set_variant(self.btn_auto, "secondary", legacy="purple")
         self.btn_auto.clicked.connect(lambda: self.auto_tag.emit(self.scope()))
         v.addWidget(self.btn_auto)
         v.addWidget(hint_label("Results stay unsaved (and undoable) until you press Save. "
@@ -480,6 +481,7 @@ class TagStatsPanel(QWidget):
         self.combo_scope.addItems(["Whole folder", "Shown images", "Selected images"])
         self.combo_scope.setToolTip("Which images to count tags over")
         self.inp_filter = QLineEdit()
+        self.inp_filter.setProperty("no_expand", True)
         self.inp_filter.setPlaceholderText("Search tags…")
         self.inp_filter.textChanged.connect(self._apply_filter)
         row.addWidget(self.combo_scope)

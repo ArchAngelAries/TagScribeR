@@ -270,6 +270,8 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_TITLE)
     from tabs.common import install_wheel_guard
+    from tabs import expand
+    app._expander = expand.install(app)     # every text field can be made larger
     install_wheel_guard(app)            # a scrolling wheel never changes a setting it passes over
     icon = paths.resource("logo.ico") or paths.resource("logo.png")
     if icon:

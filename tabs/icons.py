@@ -28,7 +28,7 @@ NAMES = {
     "patreon": "mdi6.patreon", "kofi": "mdi6.coffee-outline",       # the sidebar's support links
     # files / editing
     "open": "mdi6.folder-open-outline", "folder": "mdi6.folder-outline", "save": "mdi6.content-save-outline",
-    "undo": "mdi6.undo", "redo": "mdi6.redo", "collection": "mdi6.package-variant-closed", "refresh": "mdi6.refresh",
+    "expand": "mdi6.arrow-expand", "undo": "mdi6.undo", "redo": "mdi6.redo", "collection": "mdi6.package-variant-closed", "refresh": "mdi6.refresh",
     "delete": "mdi6.delete-outline", "add": "mdi6.plus", "export": "mdi6.export-variant", "recent": "mdi6.history",
     "filters": "mdi6.star-outline", "download": "mdi6.download", "cloud": "mdi6.cloud-download-outline",
     "installed": "mdi6.check-circle-outline",

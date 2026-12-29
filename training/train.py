@@ -1745,8 +1745,8 @@ def main(argv=None):
     p.add_argument("--config", required=True, help="train_config.json written by the Train tab (training.pipeline)")
     p.add_argument("--resume", default=None, help="a <name>-NNNNNN-state folder (overrides the config's)")
     a = p.parse_args(argv)
-    if (sys.platform != "win32" and not os.environ.get("PYTORCH_CUDA_ALLOC_CONF")
-            and os.environ.get("TAGSCRIBER_NO_EXPANDABLE") != "1"):
+    from core.hardware import expandable_ok
+    if sys.platform != "win32" and not os.environ.get("PYTORCH_CUDA_ALLOC_CONF") and expandable_ok():
         os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
     os.environ.setdefault("KMP_BLOCKTIME", "0")
     os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")

@@ -31,7 +31,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from training.modules.wide_attention import attention as wide_attention
+from training.modules.wide_attention import ROCM, attention as wide_attention
 import numpy as np
 
 
@@ -1019,8 +1019,30 @@ class AutoencoderKLQwenImage(nn.Module):  # ModelMixin, ConfigMixin, FromOrigina
         latents_mean = torch.tensor(self.latents_mean).view(1, self.z_dim, 1, 1, 1).to(latents.device, latents.dtype)
         latents_std = 1.0 / torch.tensor(self.latents_std).view(1, self.z_dim, 1, 1, 1).to(latents.device, latents.dtype)
         latents = latents / latents_std + latents_mean
-        image = self.decode(latents, return_dict=False)[0][:, :, 0]  # -1 to 1
+        if ROCM and not self.use_tiling:
+            image = self._rocm_tiled_decode(latents)
+        else:
+            image = self.decode(latents, return_dict=False)[0]
+        image = image[:, :, 0]  # -1 to 1
         return (image * 0.5 + 0.5).clamp(0.0, 1.0)  # Convert to [0, 1] range
+
+    ROCM_TILE = (512, 384)  # sample tile and stride for decoding on AMD
+
+    def _rocm_tiled_decode(self, latents):
+        """On AMD the decoder's convolutions run with a large workspace: a whole 1024x1536 decode reserved 29.8 GB on a
+        16 GB card (an upstream report), which Windows spills to shared memory until the PC stalls. 512 px tiles blended
+        over 128 px keep it near 4 GB; the picture differs from a whole decode by 0.3 of 255 on average (measured
+        upstream). NVIDIA decodes whole, and so does a picture of 512 px or less."""
+        saved = (self.tile_sample_min_height, self.tile_sample_min_width,
+                 self.tile_sample_stride_height, self.tile_sample_stride_width)
+        tile, stride = self.ROCM_TILE
+        self.enable_tiling(tile, tile, stride, stride)
+        try:
+            return self.decode(latents, return_dict=False)[0]
+        finally:
+            self.disable_tiling()
+            (self.tile_sample_min_height, self.tile_sample_min_width,
+             self.tile_sample_stride_height, self.tile_sample_stride_width) = saved
 
     def encode_pixels_to_latents(self, pixels: torch.Tensor) -> torch.Tensor:
         """

@@ -177,7 +177,7 @@ ANIMA = FamilyDescription(
     # the text encoder runs in fp32 and the T5 vocabulary is the Anima repo's (Fizgig 7.0.1): caches written before
     # are re-encoded once
     text_cache_rev="1",
-    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "automagic3"),
+    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "automagic3"),
     network_types=("lora", "lokr"),
 
     sampling=(

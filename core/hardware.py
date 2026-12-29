@@ -79,12 +79,47 @@ def apply_runtime_env() -> None:
         _expose_pip_rocm_sdk()
         _select_bitsandbytes_rocm()
     # Reduce fragmentation when models are loaded/unloaded repeatedly.
-    os.environ.setdefault("PYTORCH_ALLOC_CONF", "expandable_segments:True,garbage_collection_threshold:0.8")
+    os.environ.setdefault("PYTORCH_ALLOC_CONF", ("expandable_segments:True," if expandable_ok() else "")
+                          + "garbage_collection_threshold:0.8")
     # Don't phone home to the Hub on every from_pretrained when files are cached.
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     # onnxruntime (the WD tagger): its Linux builds from 1.29 send a device ID and machine details to Microsoft
     # unless this is set; the Windows builds have their own switch (ort_telemetry_off). Child processes inherit it.
     os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+
+
+# AMD's datacenter cards (Instinct MI100 / MI200 / MI300 / MI350)
+_DATACENTER = ("gfx908", "gfx90a", "gfx94", "gfx95")
+
+
+def _kfd_archs(nodes: str = "/sys/class/kfd/kfd/topology/nodes") -> list[str]:
+    """The AMD GPUs' gfx names from the Linux kernel driver ([] elsewhere)."""
+    out = []
+    try:
+        names = sorted(os.listdir(nodes))
+    except OSError:
+        return out
+    for name in names:
+        try:
+            with open(os.path.join(nodes, name, "properties"), encoding="utf-8") as f:
+                version = next((int(ln.split()[1]) for ln in f if ln.startswith("gfx_target_version")), 0)
+        except (OSError, ValueError, IndexError):
+            continue
+        if version:                                  # 0: a CPU node
+            out.append(f"gfx{version // 10000}{version // 100 % 100:x}{version % 100:x}")
+    return out
+
+
+def expandable_ok(archs: list[str] | None = None) -> bool:
+    """Whether PyTorch's expandable memory segments may be on. Not on consumer Radeon cards: with them a live tensor
+    read back as zeros and a weight turned into NaN on an RX 9070 XT (an upstream report; PyTorch issue 204212). A card
+    that cannot be named counts as one. The rule and the report are from Fizgig's utils/rocm_alloc.py (Apache-2.0)."""
+    if os.environ.get("TAGSCRIBER_NO_EXPANDABLE") == "1":
+        return False
+    if "+rocm" not in _installed_torch_version().lower():
+        return True
+    archs = _kfd_archs() if archs is None else archs
+    return bool(archs) and all(a.startswith(_DATACENTER) for a in archs)
 
 
 def ort_telemetry_off() -> None:

@@ -665,13 +665,20 @@ the Turbo LoRA and its steps apply only when previews render on the training mod
 (√(min × max), e.g. 2.83e-4 for 2e-4–4e-4) and adjusts once per epoch:</p>
 <ul>
 <li><b>Probe up ×1.25</b> after two epochs in a row with a new best loss.</li>
-<li><b>Reduce ×0.5</b> when the loss stops improving (after 1 epoch in epochs 2–3, otherwise 2).</li>
+<li><b>Reduce ×0.5</b> when the loss stops improving (after 1 epoch in epochs 2–3, otherwise 2). Improving is judged on
+the average of the last three epochs, so one noisy epoch does not cut the rate.</li>
+<li><b>Learned ceiling:</b> when a raise is followed by a cut within three epochs, that rate was too high for this run,
+and later raises stop one step below it. The console says so.</li>
 <li><b>Reduce + rollback</b> on instability: more than half the steps had their gradients clipped, or the LoRA's weights
 grew more than 30% in one epoch. The weights are also blended 70/30 back toward the previous epoch, and the optimizer
 is restored.</li>
 <li>It never leaves the Min–Max range. While it's on, the Learning rate box and the scheduler are ignored. The Loss
 chart marks its decisions (↑ ↓ !).</li>
 </ul>
+<p><b>Muon</b> (Optimizer) evens out the directions of every update instead of scaling each weight on its own. Its step
+size is matched to AdamW's, so the same learning rates and Adaptive LR apply, and it needs no extra package. Upstream uses
+it for most picture presets; TagScribeR's own presets stay on AdamW 8-bit until Muon has been tried on a real AMD
+run.</p>
 <p>Optimizers that set their own rate (Automagic v3) switch Adaptive LR off. Lion needs about a tenth of an AdamW
 rate.</p>
 """),

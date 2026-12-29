@@ -130,7 +130,7 @@ MINIMAX_H3 = FamilyDescription(
     train_memory={"int8": (((0.25, 22.1), (1.0, 22.4)), 0.39), "nf4": (((0.25, 13.5), (1.0, 13.7)), 0.0)},
     # Fizgig 7.0.1's Train tab offers its whole optimizer catalog; Automagic v3 is the presets' optimizer. Adam-family
     # optimizers get the old trainer's weight decay 1e-4 (bitsandbytes' default is 1e-2) and the 8-bit eps floor
-    optimizers=("automagic3", "adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit"),
+    optimizers=("automagic3", "adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon"),
     optimizer_weight_decay=1e-4,
     optimizer_eps_floor_8bit=True,
     network_types=("lora", "lokr"),

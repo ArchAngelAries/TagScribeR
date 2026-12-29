@@ -73,7 +73,7 @@ def test_plateau_patience_is_one_in_epochs_2_and_3_then_two():
     assert actions[2] == "REDUCE"                   # epoch index 2: patience 1 -> reduce
     assert lrs[2] == pytest.approx(2e-4 * 0.5)
     # from epoch index 4 on, patience is 2 again
-    actions, lrs, *_ = _run([1.0, 0.9, 0.8, 0.79, 0.85, 0.86], lo=1e-5, hi=4e-4)
+    actions, lrs, *_ = _run([1.0, 0.9, 0.8, 0.79, 1.0, 1.1], lo=1e-5, hi=4e-4)
     assert actions[4] == "HOLD" and actions[5] == "REDUCE"
 
 

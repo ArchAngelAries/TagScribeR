@@ -139,7 +139,7 @@ QWEN_IMAGE_21 = FamilyDescription(
     train_memory={"bf16": (((0.25, 14.9), (1.0, 19.0)), 0.44), "int8": (((0.25, 8.6), (1.0, 11.9)), 0.19),
                   "nf4": (((0.25, 6.0), (1.0, 9.5)), 0.0)},
     # Fizgig 7.0.1's Train tab offers its whole optimizer catalog for every family (optimizers.available_optimizers)
-    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "automagic3"),
+    optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon", "automagic3"),
     network_types=("lora", "lokr"),
     edit_training=True,             # one checkpoint for text-to-image and edits (up to 10 references)
     # the edited photo first, then up to 9 supporting references; the text encoder sees them all at the dataset's

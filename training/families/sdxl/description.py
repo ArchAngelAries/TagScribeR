@@ -136,7 +136,7 @@ def _variant(key, arch, display, *, repo, file, size_gb, ckpt_note, sampling, pr
         precisions=("bf16", "int8", "nf4"),
         train_memory={"bf16": (((0.5, 10.3), (1.0, 10.3)), 0.0), "int8": (((0.5, 8.2), (1.0, 8.2)), 0.0),
                       "nf4": (((0.5, 7.4), (1.0, 7.4)), 0.0)},
-        optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit",
+        optimizers=("adamw8bit", "adamw", "pagedadamw8bit", "ademamix8bit", "pagedademamix8bit", "lion8bit", "muon",
                     "automagic3"),
         network_types=("lora", "lokr"),
         family_options=("SDXL_MIN_SNR_GAMMA", "SDXL_NOISE_OFFSET", "SDXL_LOCON"),

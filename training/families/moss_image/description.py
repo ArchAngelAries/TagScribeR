@@ -152,7 +152,7 @@ MOSS_IMAGE = FamilyDescription(
     # (10 blocks cut the preview peak 2.1 GB), 0.105 INT8. Not run on the owner's AMD card yet.
     train_memory={"bf16": (((0.25, 15.1), (1.0, 15.1)), 0.211), "int8": (((0.25, 10.5), (1.0, 10.5)), 0.105),
                   "nf4": (((0.25, 8.5), (1.0, 8.5)), 0.0)},
-    optimizers=("adamw", "adamw8bit"),
+    optimizers=("adamw", "adamw8bit", "muon"),
     network_types=("lora", "lokr"),
     ema_default="0.98",
     compiles=True,                    # driver.compile_targets: the 42 blocks

@@ -64,7 +64,7 @@ def test_description_is_valid_registered_and_fizgigs_facts(desc):
     assert desc.precisions == ("int8", "nf4", "bf16") and desc.auto_precisions == ("int8", "nf4")
     assert desc.train_memory == {"bf16": (((0.25, 15.1), (1.0, 15.1)), 0.211), "int8": (((0.25, 10.5), (1.0, 10.5)), 0.105),
                                  "nf4": (((0.25, 8.5), (1.0, 8.5)), 0.0)}
-    assert desc.optimizers == ("adamw", "adamw8bit") and desc.network_types == ("lora", "lokr")
+    assert desc.optimizers == ("adamw", "adamw8bit", "muon") and desc.network_types == ("lora", "lokr")
     assert desc.ema_default == "0.98" and desc.slider_training and not desc.edit_training
     assert desc.compiles and desc.compile_boundary == "outside"
     assert desc.compile_payback_steps == {"bf16": 200, "int8": 200, "nf4": 400}

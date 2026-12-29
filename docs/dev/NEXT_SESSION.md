@@ -1,5 +1,10 @@
 # Next session: where the work stands (handoff, 2026-11-10)
 
+> **2026-12-28:** newer state is in PORT_PLAN ("State on 2026-12-28") and in section 3 of `UI_UX_REDESIGN.md` (what
+> the Studio layout has and lacks). The work is on `port/v8-wave2`, not merged. For the owner to check on the real
+> card: a Krea 2 run at 256 or 512 px and its `[speed]` lines; pausing and resuming it; a preview; Muon if wanted;
+> the Studio layout and its motion on a real screen.
+
 Read `CLAUDE.md` (standing rules; rule 10 is new: TagScribeR's own names, see `docs/dev/NAMING.md`), then
 `docs/dev/PORT_PLAN.md` (the one tracked roadmap: its "Now" section has the decisions, the order of work and the
 questions waiting for the owner). This file is the short version; PORT_PLAN wins where they differ.

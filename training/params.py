@@ -33,6 +33,7 @@ OPTIMIZER_NOTES = {
     "pagedademamix8bit": "AdEMAMix8bit with CPU paging (bitsandbytes)",
     "lion8bit": "Lion - sign updates; use about 1/10 of the AdamW learning rate (bitsandbytes)",
     "automagic3": "Automagic v3 - sets its own learning rate; the LR box is its start (1e-6 recommended)",
+    "muon": "Muon - evens out the directions of each update; same learning rates as AdamW, no extra package",
 }
 
 # MiniMax H3's choices, Fizgig 7.0.1's labels (families/minimax.py _STRUCTURE and OPTIONS)

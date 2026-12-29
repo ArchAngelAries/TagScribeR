@@ -54,6 +54,8 @@ _CATALOG = {
     # 17 Sep 2026 — unmeasured against the AdamW recipe until an A/B says otherwise.
     "automagic3":         (None,           "Automagic v3 (Ostris) — sets its own learning rate from the update signs; "
                                             "the LR box is its start, 1e-6 recommended. Experiment"),
+    "muon":               (None,           "Muon — orthogonalized momentum, step size matched to AdamW's, so AdamW's "
+                                            "learning rates apply"),
 }
 
 DEFAULT_OPTIMIZER = "adamw8bit"
@@ -218,7 +220,9 @@ def create_optimizer(name: str, params, lr: float, args_str: str = "",
     MiniMax H3 workaround and every other family keeps the library default. See the note below.
     """
     name = (name or DEFAULT_OPTIMIZER).strip()
-    if name.lower() not in ("muon", "prodigy") and (args_str or "").strip() in (MUON_DEFAULT_ARGS, PRODIGY_DEFAULT_ARGS):
+    stale = (args_str or "").strip()
+    if (stale == MUON_DEFAULT_ARGS and name.lower() != "muon") or (
+            stale == PRODIGY_DEFAULT_ARGS and name.lower() != "prodigy"):
         # Muon's / Prodigy's own default args left over from a preset: they'd make this optimizer fail to build and
         # fall back to plain AdamW - they don't belong to it, so they're dropped (Fizgig 9.2.0)
         logger.info("[optimizer] %s: ignoring the Optimizer Args left from Muon / Prodigy (%s)", name, args_str.strip())
@@ -272,6 +276,15 @@ def create_optimizer(name: str, params, lr: float, args_str: str = "",
             # and step, and a fused optimizer would update inside backward, ahead of all of it.
             kwargs.setdefault("fused", False)
             opt = Automagic3(params, lr=lr, **kwargs)
+        elif key == "muon":
+            from training.muon import BatchedMuon, Muon
+            for k, v in parse_optimizer_args(MUON_DEFAULT_ARGS).items():
+                kwargs.setdefault(k, v)
+            params = list(params)
+            flat = ([p for g in params for p in g.get("params", ())]
+                    if params and isinstance(params[0], dict) else params)
+            # a LoRA is hundreds of small matrices: their work is batched when every one is 2D
+            opt = (BatchedMuon if all(getattr(p, "ndim", 0) == 2 for p in flat) else Muon)(params, lr=lr, **kwargs)
         elif "." in name:
             module_path, cls_name = name.rsplit(".", 1)
             opt = getattr(importlib.import_module(module_path), cls_name)(params, lr=lr, **kwargs)
@@ -279,6 +292,8 @@ def create_optimizer(name: str, params, lr: float, args_str: str = "",
             raise ValueError(f"unknown optimizer {name!r} — use one of {available_optimizers()} "
                              "or a full module.path.ClassName")
     except Exception as e:
+        if key == "muon":                # as upstream: say what is wrong (a mistyped argument) and stop
+            raise ValueError(f"could not create {name}: {e}") from e
         logger.warning("[optimizer] could not create %s (%s) — falling back to AdamW", name, e)
         return torch.optim.AdamW(params, lr=lr), "adamw (fallback)"
 

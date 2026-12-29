@@ -5,6 +5,30 @@ Status on 2026-10-19. Development notes, not user documentation. Read `CLAUDE.md
 This file is the ONE tracked roadmap: the Fizgig port, TagScribeR's own fixes and improvements, the longer-term
 roadmap, and the documentation ledger. Update it in the same commit as the work it describes.
 
+## State on 2026-12-28
+
+Fizgig's current head is well past the target below (769 commits after `c11134a2`, version 9.9.6 and later). That
+stretch has been **skimmed by commit title only, not audited**. Taken from it so far, unit-tested unless said:
+
+- [x] Resume follows a changed picture size or dataset (cache check, step count), 256 to 1024 px sizes, keep every
+  state, Small start size, the exact Krea 2 length trim on ROCm.
+- [x] Muon (BatchedMuon) as a choice in every family; the step was also timed on the RX 7900 XT with random matrices
+  (12 to 25 ms, AdamW 8-bit 95 ms). No preset moved: AdamW stays first until a Muon run on AMD is reported good.
+- [x] Adaptive LR (audit 12's F9 and the learned ceiling): judged on the mean loss of the last 3 epochs, and a raise
+  that led to a cut caps later raises. Every Adaptive LR run changes; the jitter it removes could walk the rate to Min.
+- [x] Expandable memory segments off on consumer Radeon cards (upstream `9bf2b394`). They were active on the owner's
+  Windows card. A 24 s synthetic check there found no corruption with them on, so the owner's bad runs are not
+  explained by this; upstream's own report (RX 9070 XT) is why they are off.
+- [x] Krea 2 / Anima previews decode in 512 px tiles on ROCm (`105cc86c`; not yet run with the real VAE here).
+
+TagScribeR's own, same date: the `[speed]` line and heat warning (`core/gpu_sensors.py`; under sustained synthetic load
+the owner's card reaches a 110 C hotspot and drops from about 2.1 to 1.4 GHz), Compile blocks usable on ROCm, text
+fields that grow, the Studio layout.
+
+Not done: the numbered list below except Muon in step 2; and from the newer stretch at least the CAME style presets,
+Prodigy + Schedule-Free, Automagic v4, background kept (needs masks), send-only block swap, several captions per
+picture, and the new model families. **Next: a proper audit of `c11134a2..head`, as audits 12 and 13 did.**
+
 ## Now (2026-11-09): Fizgig v9.4.0
 
 Fizgig moved 694 commits from v8.7.3 (`9162fb20`) to just past **v9.4.0 (commit `c11134a2`)**. Two read-only audits

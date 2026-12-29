@@ -55,6 +55,18 @@ def resolution_for_megapixels(mp: float) -> int:
     return int(math.floor(math.sqrt(float(mp) * 1e6))) // 16 * 16
 
 
+def training_side(value) -> int:
+    """The square side a Training size setting trains at: "512 px" -> 512 (on the 16 px grid), or megapixels as in
+    upstream's presets ("0.25", "0.98 (native)") -> resolution_for_megapixels. Empty = 0.25 MP."""
+    text = str(value or "0.25").strip().lower()
+    if "px" in text:
+        side = int(float(text.split("px")[0].strip())) // 16 * 16
+        if side < 16:
+            raise ValueError(f"Training size {value!r} is too small")
+        return side
+    return resolution_for_megapixels(float(text.split(" ")[0]))
+
+
 def normalise_config(cfg: dict) -> dict:
     out = {**DEFAULT_CONFIG, **(cfg or {})}
     res = out["resolution"]
@@ -497,8 +509,11 @@ class TrainingDataset:
         if missing_te:
             logger.warning(f"[dataset] {missing_te} image(s) have latents but no text cache - re-run caching")
         if skipped_reso:
-            logger.warning(f"[dataset] {skipped_reso} cache file(s) were written at a different Target Megapixels "
-                           f"and are skipped - re-run cache preparation")
+            logger.warning(f"[dataset] {skipped_reso} cache file(s) were written at a different training "
+                           f"size and are skipped - re-run cache preparation")
+        if missing_te or skipped_reso:
+            logger.warning(f"[dataset] ONLY {self.num_items} item(s) will train: {missing_te + skipped_reso} picture(s) "
+                           f"are left out (see above). Tick Enable cache preparation and start or resume again to train them all")
         self.shuffle(0)
         for reso in sorted(self.buckets):
             logger.info(f"bucket: {reso}, count: {len(self.buckets[reso])}")

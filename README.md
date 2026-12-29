@@ -364,9 +364,9 @@ stays pinned at the top, training is spilling into system memory and each step g
 - **Training looks stuck at the start:** the first steps and the first preview are the slowest. The console says so
   during the first two epochs. The status line above the console shows the live step, speed and ETA.
 - **Training is much slower than expected:** check the memory bar. VRAM pinned at the top means the card is full.
-  Lower *Target megapixels*, pick a smaller *Base precision*, or lower the preview size. Close other apps that hold
+  Lower *Training size*, pick a smaller *Base precision*, or lower the preview size. Close other apps that hold
   VRAM, and avoid running anything else on the GPU during a run.
-- **The same run is slower than in another trainer:** compare *Target megapixels* first. Twice the megapixels is far
+- **The same run is slower than in another trainer:** compare *Training size* first. Twice the megapixels is far
   more than twice the work per step.
 - **Latents are encoded again though nothing changed:** expected once after updating. Caches written before the VAE
   attention fix are replaced.

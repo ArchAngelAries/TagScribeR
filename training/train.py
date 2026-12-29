@@ -789,7 +789,7 @@ class _FineTune:
 
 def train_family(family, dit_path, dataset_config, output_dir, output_name, *, network_dim=32, network_alpha=32,
                  learning_rate=1e-4, max_train_epochs=16, save_every_n_epochs=1, save_state=False,
-                 save_state_on_train_end=False, keep_last_n_states=2, seed=42, precision="bf16",
+                 save_state_on_train_end=False, keep_last_n_states=2, keep_all_states=False, seed=42, precision="bf16",
                  training_adapter=None, training_adapter_strength=1.0,
                  context_lora_path=None, context_lora_strength=1.0, min_timestep=0.0, max_timestep=1.0,
                  speed_lora=None, speed_lora_strength=None,
@@ -1212,6 +1212,13 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
     start_epoch = global_step = 0
     if resume_state_dir:
         start_epoch, global_step, meta = _load_state(resume_state_dir, net, optimizer, device)
+        expected = start_epoch * steps_per_epoch
+        if global_step != expected:
+            # a state is an epoch end, so the steps so far are its epochs at this run's steps per epoch: pictures were
+            # added or removed, or the batch size changed, since it was saved (Fizgig #460)
+            logger.info(f"[resume] the dataset or the batch size changed since this state was saved: step "
+                        f"{global_step} -> {expected} ({steps_per_epoch} steps per epoch now)")
+            global_step = expected
         if adaptive:
             adaptive.load_state_dict(meta.get("adaptive_lr_state"))
         if ema is not None and os.path.exists(os.path.join(resume_state_dir, "ema.pt")):
@@ -1617,7 +1624,7 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
         state_saved = False
         if save_state and cadence:
             state_saved = state(done)
-            if state_saved:
+            if state_saved and not keep_all_states:
                 prune_state_dirs(output_dir, output_name, keep_last_n_states)
         if sample_every_n_epochs and done % sample_every_n_epochs == 0:
             _tp = time.time()

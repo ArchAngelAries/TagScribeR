@@ -105,7 +105,7 @@ def test_full_run_then_pause_and_resume(setup):
     # resume to the end
     pipeline.clear_pause(rd)
     resumed = pipeline.build_run(desc, vals, data, models, trigger="tok", resume=str(state))
-    assert [lab for lab, _ in resumed.stages] == ["Training"]
+    assert [lab for lab, _ in resumed.stages] == ["Caching latents", "Caching text", "Training"]
     _run_stages(resumed)
     final = rd / "tiny_lora.safetensors"
     assert final.exists()

@@ -519,10 +519,13 @@ run starts without an internet connection.</li>
 <h3>Pause, Stop, Resume, Queue</h3>
 <ul>
 <li><b>Pause</b> finishes the current epoch, saves a resumable state and exits cleanly; <b>Resume</b> continues exactly
-there. <b>Stop</b> ends the run immediately (saved epochs stay). Only state folders written by TagScribeR's trainer
+there. It checks the cache first, so pictures cached at another size, deleted cache files and captions you edited
+meanwhile are encoded again before it carries on. <b>Stop</b> ends the run immediately (saved epochs stay). Only state folders written by TagScribeR's trainer
 can be resumed (they are loaded as plain tensors, never as arbitrary Python objects). If you resume with a
 different <i>Optimizer</i> than the run used, the LoRA's weights and the epoch carry on and the optimizer starts
 fresh (the console says so); to carry its state on too, resume with the optimizer the run used.</li>
+<li>To keep a resumable state for <b>every</b> saved epoch, tick <i>Keep every state</i> (Memory &amp; Precision, with
+Show all settings). Otherwise only the last few are kept, to save disk space.</li>
 <li>To train more epochs on a finished LoRA: raise <i>Epochs</i>, click <i>Latest</i> under Resume, Start. The
 finished LoRA is also saved under its epoch number (for example <code>name-000030.safetensors</code>), so extending a
 run never overwrites its last epoch.</li>
@@ -809,7 +812,8 @@ in the order each family's recipe prefers, and skips ones your machine can't run
 needs bitsandbytes). fp8 checkpoints are loaded as they are.</li>
 <li><b>Blocks to swap</b> streams parts of the model through system RAM to fit smaller cards (25–65% slower). Auto
 uses as few as fit.</li>
-<li><b>Target megapixels</b> sets the training resolution. Higher is sharper but slower and needs more memory.</li>
+<li><b>Training size</b> sets the training resolution, as a pixel side (256, 512, 768, 1024 px) or in megapixels. Higher is
+sharper but slower and needs more memory; 256 px suits quick tests.</li>
 <li><b>Gradient accumulation</b> gives a bigger effective batch without more memory.</li>
 <li>With <b>Blocks to swap</b> on an INT8 base, the swapped blocks' weights wait in system RAM, so the whole INT8
 model never has to fit on the card first.</li>
@@ -822,7 +826,7 @@ Caption.</li>
 total, updated every second, so you can also see what a captioning model takes. The white mark and the <i>peak</i>
 figure are the highest point since the last training run started (or since the app opened); they reset when a run
 starts. Both bars cover the whole machine, so other apps are included. If VRAM is pinned at the top of the bar,
-training is likely spilling into system memory and slowing down: lower Target megapixels, pick a smaller Base
+training is likely spilling into system memory and slowing down: lower Training size, pick a smaller Base
 precision or swap more blocks. <b>Hide stats</b> hides the bars (remembered). A card with no readable counter
 shows "VRAM stats unavailable".</li>
 <li>Photos that are rotated only by EXIF are trained as stored, so the pre-start check warns about them. Edit and save

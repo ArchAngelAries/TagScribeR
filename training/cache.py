@@ -174,9 +174,11 @@ def _has_controls(path):
     return _control_count(path) > 0
 
 
-def encode_captions(driver, te, desc, dataset, items, *, skip_existing=False, references=False, on_progress=None):
+def encode_captions(driver, te, desc, dataset, items, *, skip_existing=False, references=False, on_progress=None,
+                    load_te=None):
     """Encode each item's caption (and, with the shuffle extension on, its variants) into the text cache. With
-    `references`, items carry control_content and the encoder sees the before-images. Returns files written."""
+    `references`, items carry control_content and the encoder sees the before-images. Returns files written.
+    `load_te` (with te=None): called for the encoder only when there is something to encode."""
     from training.dataset import shuffle_variants, text_cache_path
     cfg = dataset.config
     jobs = []                      # (item, caption, path)
@@ -203,6 +205,8 @@ def encode_captions(driver, te, desc, dataset, items, *, skip_existing=False, re
             continue
         todo.append((it, cap, path, refs))
     written = 0
+    if te is None and load_te is not None and todo:
+        te = load_te()
     if references:
         for n, (it, cap, path, refs) in enumerate(todo, 1):
             c = driver.encode_text_with_references(te, [cap], [it.control_content])[0]
@@ -266,7 +270,6 @@ def run_latents(desc, driver, dataset, model_path, device, *, skip_existing=Fals
     items = dataset.source_items()
     if not items:
         raise SystemExit("No captioned images found in the dataset folder(s).")
-    vae = driver.load_vae(model_path, device)
     from training.dataset import latent_cache_matches_reso
     todo = []
     for it in items:
@@ -281,6 +284,10 @@ def run_latents(desc, driver, dataset, model_path, device, *, skip_existing=Fals
     logger.info(f"[cache] latents: {len(items)} image(s), {len(todo)} to encode")
     done = 0
     print(f"[cache] latents 0/{len(todo)}", flush=True)
+    if not todo:                     # a complete cache (every resume checks it) costs no model load
+        _remove_stale(dataset, items, keep_cache)
+        return 0
+    vae = driver.load_vae(model_path, device)
     for batch in dataset.latent_batches(todo, batch_size=1):
         for it, z in zip(batch, driver.encode_images(vae, [it.content for it in batch])):
             # one at a time: a multi-reference edit's extra pictures have their own shapes, and a driver may stack its
@@ -301,26 +308,32 @@ def run_text(desc, driver, dataset, model_path, device, *, skip_existing=False, 
     if not items:
         raise SystemExit("No captioned images found in the dataset folder(s).")
     pairs = any(it.control_paths for it in items) and not slider
-    te = driver.load_reference_text_encoder(model_path, device) if pairs else driver.load_text_encoder(model_path,
-                                                                                                       device)
+    loaded = []
+
+    def load_te():                       # on first need: a complete cache (every resume checks it) loads nothing
+        if not loaded:
+            loaded.append(driver.load_reference_text_encoder(model_path, device) if pairs
+                          else driver.load_text_encoder(model_path, device))
+        return loaded[0]
     progress = lambda n, total: print(f"[cache] text {n}/{total}", flush=True)  # noqa: E731
     try:
         if pairs:
             for it in items:                 # the encoder must see each before-image at its latent's size
                 dataset.load_pixels(it)
-        written = encode_captions(driver, te, desc, dataset, items, skip_existing=skip_existing,
-                                  references=pairs, on_progress=progress)
+        written = encode_captions(driver, None, desc, dataset, items, skip_existing=skip_existing,
+                                  references=pairs, on_progress=progress, load_te=load_te)
         if dataset.caption_dropout and not pairs:
             from types import SimpleNamespace
             for cdir in {it.cache_directory for it in items}:
                 path = empty_cache_path(cdir, desc.arch_id)
                 if not (skip_existing and os.path.exists(path) and cached_matches(path, "", rev=desc.text_cache_rev)):
                     stub = SimpleNamespace(item_key="(empty caption)", caption="")
-                    save_cond(desc, stub, driver.encode_text(te, [""])[0], path=path)
+                    save_cond(desc, stub, driver.encode_text(load_te(), [""])[0], path=path)
         elif dataset.caption_dropout:
             logger.warning("[cache] caption dropout is off for edit pairs (the empty caption has no before-image)")
     finally:
-        driver.unload_text_encoder(te)
+        if loaded:
+            driver.unload_text_encoder(loaded[0])
     logger.info(f"[cache] text: {written} caption(s) encoded")
     _remove_stale(dataset, items, keep_cache)
     return written

@@ -287,7 +287,11 @@ PARAMS: tuple[Param, ...] = (
     P("SAVE_STATE_ON_TRAIN_END", "Save state at the end", BOOL, True, "Memory & Precision",
       "Save a resumable state when the run finishes (to train more epochs later)."),
     P("KEEP_LAST_N_STATES", "Keep last N states", INT, 2, "Memory & Precision",
-      "Older state folders are deleted to save disk space (at least 1 is always kept).", minimum=1, maximum=1000),
+      "Older state folders are deleted to save disk space (at least 1 is always kept). Ignored while Keep every "
+      "state is on.", minimum=1, maximum=1000),
+    P("KEEP_ALL_STATES", "Keep every state", BOOL, False, "Memory & Precision",
+      "Never delete a state folder: one stays for each saved checkpoint, so you can resume from any of them. Needs "
+      "Save state at each checkpoint. They add up: a Krea 2 state is about 300 MB at rank 8 and 600 MB at rank 16."),
     # ---- timesteps --------------------------------------------------------------------------------
     P("MIN_TIMESTEP", "Noise range min", FLOAT, 0.0, "Timesteps",
       "The lowest noise level trained (0-1). Raising it trains only coarse structure.", minimum=0.0, maximum=1.0,
@@ -403,10 +407,12 @@ PARAMS: tuple[Param, ...] = (
       "detail are refined. 30 is the default, an experimental figure from upstream; empty = the model's own schedule, "
       "about 11%. A number strictly between 0 and 100.", family_only="option"),
     # ---- dataset ----------------------------------------------------------------------------------
-    P("DATASET_MEGAPIXELS", "Target megapixels", CHOICE, "0.25", "Dataset",
-      "Training resolution as an area. Images are bucketed by aspect ratio at about this many pixels (0.5 MP is "
-      "704x704 for square images). Higher = sharper but slower and more VRAM.",
-      options=("0.25", "0.37", "0.5", "0.75", "1.0", "1.5", "2.0", "2.4", "3.0", "4.2")),
+    P("DATASET_MEGAPIXELS", "Training size", CHOICE, "0.25", "Dataset",
+      "The training resolution: a pixel side (512 px = the area of a 512x512 square) or an area in megapixels (0.5 is "
+      "704x704). Pictures keep their shape: they are grouped by aspect ratio at about this many pixels. Higher = "
+      "sharper but slower and more VRAM. 256 px is the fastest and good for a quick test; it learns shapes and "
+      "colours, not fine detail.",
+      options=("256 px", "512 px", "768 px", "1024 px", "0.25", "0.37", "0.5", "0.75", "1.0", "1.5", "2.0", "2.4", "3.0", "4.2")),
     P("DATASET_BATCH_SIZE", "Batch size", INT, 1, "Dataset",
       "Images per step. Families with variable-length conditioning (Qwen Image) train at 1 - use Gradient "
       "accumulation for a bigger effective batch. Hard-image tracking needs 1.", minimum=1, maximum=64),

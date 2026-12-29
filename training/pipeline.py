@@ -9,8 +9,8 @@ edits made in the Train tab during a run cannot retarget it:
     run.log               the console, appended by the Train tab
     <name>-NNNNNN.safetensors, <name>.safetensors, <name>-NNNNNN-state/, sample/, loss_log/
 
-Stages run as child processes with this interpreter: cache latents -> cache text -> train (the cache stages are
-skipped on resume or with cache preparation off). Control is file-based: .pause_requested (honoured at the next epoch
+Stages run as child processes with this interpreter: cache latents -> cache text -> train (the cache stages
+encode only what is missing, on a resume too, and are skipped with cache preparation off). Control is file-based: .pause_requested (honoured at the next epoch
 boundary), .sample_override.json (the next preview; a slider run ignores it), .sample_now / .save_now (a preview round /
 a checkpoint at the next optimizer step), .slider_prompts.json (a prompt slider's new prompts at the next epoch
 boundary; answered in .slider_prompts_applied.json), loss_log/caption_updates.json (caption fixes at the next
@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from training import params as P
-from training.dataset import IMAGE_EXTENSIONS, resolution_for_megapixels
+from training.dataset import IMAGE_EXTENSIONS, training_side
 
 PAUSE_FILE = ".pause_requested"
 OVERRIDE_FILE = ".sample_override.json"
@@ -755,8 +755,7 @@ class Run:
 
 
 def dataset_config(desc, values: dict, image_folder: str, cache_root_dir: Path | None = None) -> dict:
-    mp = float(str(values.get("DATASET_MEGAPIXELS") or "0.25").split(" ")[0])
-    side = resolution_for_megapixels(mp)
+    side = training_side(values.get("DATASET_MEGAPIXELS"))
     ds = {"image_directory": os.path.abspath(image_folder),
           "cache_directory": str(cache_dir_for(image_folder, cache_root_dir)),
           "num_repeats": max(1, int(values.get("DATASET_REPEATS") or 1))}
@@ -798,6 +797,7 @@ def train_kwargs(desc, values: dict, run_dir: Path, models: dict, *, captioner: 
         "save_state": bool(values.get("SAVE_STATE", True)),
         "save_state_on_train_end": bool(values.get("SAVE_STATE_ON_TRAIN_END", True)),
         "keep_last_n_states": max(1, _num(values, "KEEP_LAST_N_STATES", int)),
+        "keep_all_states": bool(values.get("KEEP_ALL_STATES", False)),
         "precision": precision_key(values, desc), "blocks_to_swap": blocks_to_swap(values),
         "min_timestep": _num(values, "MIN_TIMESTEP"), "max_timestep": _num(values, "MAX_TIMESTEP"),
         "max_grad_norm": _num(values, "MAX_GRAD_NORM"), "ema_decay": ema_decay(values, desc),
@@ -841,9 +841,8 @@ def train_kwargs(desc, values: dict, run_dir: Path, models: dict, *, captioner: 
             kw.update(slider_prompts=[base, f"{base} {str(values.get('FAMILY_SLIDER_POS') or '').strip()}".strip(),
                                       f"{base} {str(values.get('FAMILY_SLIDER_NEG') or '').strip()}".strip()],
                       slider_guidance=g if g > 0 else desc.slider_guidance)
-            # the practice pictures (and so the training) at Target megapixels, a square on the 16 px grid
-            mp = float(str(values.get("DATASET_MEGAPIXELS") or "0.25").split(" ")[0])
-            side = int((mp * 1_000_000) ** 0.5) // 16 * 16
+            # the practice pictures (and so the training) at Training size, a square on the 16 px grid
+            side = training_side(values.get("DATASET_MEGAPIXELS"))
             if side >= 256:
                 kw["slider_bank_res"] = side
         else:
@@ -989,7 +988,11 @@ def build_run(desc, values: dict, image_folder: str, models: dict, *, captioner:
     clear_pause(run_dir)
     py = python or sys.executable
     stages = []
-    if enable_cache and not resume and not slider_on(desc, values, "prompts"):   # a prompt slider has no dataset
+    # A resume checks the cache too. The folder's cache is shared by every run on it, so another run (another training
+    # size), an edited caption or a deleted file may have changed it since the pause; the trainer reads only what fits,
+    # and used to carry on with the few pictures left - very fast steps that taught nothing. --skip_existing encodes
+    # only what is missing, and a complete cache loads no model.
+    if enable_cache and not slider_on(desc, values, "prompts"):   # a prompt slider has no dataset
         for stage, role in (("latents", "vae"), ("text", "text_encoder")):
             stages.append((f"Caching {stage}", [py, "-m", "training.cache", "--family", desc.key, "--stage", stage,
                                                 "--dataset", str(ds_path), "--model",

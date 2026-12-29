@@ -228,7 +228,7 @@ class CheckpointedBlock(torch.nn.Module):
         return self.block(*args)
 
 
-def find_host_compiler() -> bool:
+def find_host_compiler(quiet: bool = False) -> bool:
     """Make sure a host C/C++ compiler exists before torch.compile runs; never crash the run.
 
     Inductor/triton build small host-side stubs at runtime, so compile without a compiler dies with "Failed to find C
@@ -285,6 +285,8 @@ def find_host_compiler() -> bool:
         except Exception:
             continue
 
+    if quiet:
+        return False
     logger.warning("[compile] no MSVC C++ compiler found - torch.compile needs one on Windows to "
                    "build inductor's host-side code. Direct installer: "
                    "https://aka.ms/vs/17/release/vs_BuildTools.exe (tick the 'Desktop development "
@@ -376,12 +378,19 @@ def compile_blocks(dit, blocks_to_swap: int, fp8_scaled: bool = False, boundary:
         _ok, _why = triton_matches_torch()
     except Exception:
         _ok, _why = True, ""
+    if not _ok and is_rocm():
+        # torch 2.12 on ROCm with the triton its wheels were tried with (3.6) compiles and trains the same numbers on
+        # an RX 7900 XT, and needs no host compiler there: the test compile below is the judge, not the version list
+        logger.info("[compile] %s. On ROCm a test compile decides instead.", _why.split(" - ")[0])
+        _ok = True
     if not _ok:
         # A triton built for another torch imports fine and then fails or hangs INSIDE torch.compile (a preview that
         # never comes back, no log) - say so and run eager.
         logger.warning("[compile] ignored - %s. Training continues uncompiled.", _why)
         return 0
-    if not find_host_compiler():
+    if is_rocm():
+        find_host_compiler(quiet=True)       # a compiler helps where Triton wants one; the test compile decides
+    elif not find_host_compiler():
         return 0
     if not compile_works():
         return 0

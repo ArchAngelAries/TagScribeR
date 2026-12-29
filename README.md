@@ -363,7 +363,9 @@ stays pinned at the top, training is spilling into system memory and each step g
 - **Training falls back from AdamW 8-bit to AdamW:** bitsandbytes is missing. Run `update.bat`, which installs it.
 - **Training looks stuck at the start:** the first steps and the first preview are the slowest. The console says so
   during the first two epochs. The status line above the console shows the live step, speed and ETA.
-- **Training is much slower than expected:** check the memory bar. VRAM pinned at the top means the card is full.
+- **Training is much slower than expected:** read the `[speed]` line the console prints after each epoch. A clock far
+  below its best with the card at its temperature limit means the card is slowing itself down: improve airflow, or lower
+  the power limit or undervolt in the driver's tuning page. Then check the memory bar. VRAM pinned at the top means the card is full.
   Lower *Training size*, pick a smaller *Base precision*, or lower the preview size. Close other apps that hold
   VRAM, and avoid running anything else on the GPU during a run.
 - **The same run is slower than in another trainer:** compare *Training size* first. Twice the megapixels is far

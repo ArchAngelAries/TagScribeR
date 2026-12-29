@@ -87,6 +87,7 @@ MINIMAX_H3 = FamilyDescription(
     latent_channels=24,                                      # model.py MiniMaxH3Config.latents_dim
     spatial_factor=16,                                       # vae.py vae_ratio = prod(space_down) = 16
     bucket_step=32,                                          # 16 x patch 2 (Fizgig BUCKET_RESO_STEPS 32)
+    size_stages=False,                                       # clips train at their own size (Fizgig: not measured)
     image_channels=3,
     native_megapixels=0.6,                                   # H3's 768 short-edge canvas
 

@@ -117,3 +117,63 @@ def test_every_offered_size_plans_on_every_family():
             assert side % desc.bucket_step == 0 or side >= desc.bucket_step
             for v in (desc.train_memory or {}).values():
                 assert quant._peak(v, side * side / 1e6) > 0, (desc.key, opt)
+
+
+# ---- small start: the first part of a run at a smaller size -----------------------------------------------------------
+def test_small_start_applies_only_where_it_should():
+    from training import params as P, registry
+    krea, h3 = registry.get("krea2"), registry.get("minimax_h3")
+    on = {**P.defaults(), "DATASET_MEGAPIXELS": "768 px", "STAGE_MP": "512 px"}
+    side = pipeline.small_start_side
+    assert side(krea, on) == 512 and side(krea, {**on, "STAGE_MP": "0.25"}) == 496
+    assert side(krea, P.defaults()) == 0                                       # off by default
+    assert side(krea, {**on, "DATASET_MEGAPIXELS": "512 px"}) == 0             # not smaller
+    assert side(krea, {**on, "DATASET_BATCH_SIZE": 2}) == 0
+    assert side(krea, {**on, "FAMILY_SLIDER": True}) == 0
+    assert side(h3, on) == 0
+    assert pipeline.small_start_until({"STAGE_UNTIL": "50%"}) == 0.5 and pipeline.small_start_until({}) == 0.3
+
+
+def test_small_share_blends():
+    from training.train import small_share
+    got = [small_share(e, 20, 0.3, 0.1) for e in range(20)]
+    assert got[:5] == [1.0] * 5 and 0 < got[6] < got[5] < 1 and got[7:] == [0.0] * 13
+
+
+def test_small_start_trains_small_then_full_and_resumes(setup, monkeypatch):  # noqa: F811
+    desc, data, models, tmp = setup
+    monkeypatch.setattr(pipeline, "small_start_side", lambda d, v: 64)         # the tiny family trains tiny pictures
+    vals = _values(tmp, SAMPLE_ENABLED=False, MAX_TRAIN_EPOCHS=4, STAGE_UNTIL="50%")
+    run = pipeline.build_run(desc, vals, data, models)
+    assert [s[0] for s in run.stages] == ["Caching latents", "Caching text", "Caching latents (64 px)", "Training"]
+    from tests.tiny_family import TinyDriver
+    seen, real = [], TinyDriver.training_loss
+
+    def spy(self, dit, latents, *a, **k):
+        seen.append(latents.shape[-2] * latents.shape[-1])
+        return real(self, dit, latents, *a, **k)
+    monkeypatch.setattr(TinyDriver, "training_loss", spy)
+    _run_stages(run)
+    n = len(seen) // 4
+    assert max(seen[:2 * n]) < min(seen[2 * n:])                               # small first, then the full size
+    small = Path(json.loads((run.run_dir / "dataset_small.json").read_text())["datasets"][0]["cache_directory"])
+    assert small.name.endswith("-64px") and not list(small.glob("*_te.safetensors"))   # captions are cached once
+    first, seen[:] = list(seen), []
+    _run_stages(pipeline.build_run(desc, vals, data, models, resume=str(run.run_dir / "tiny_lora-000003-state")))
+    assert seen == first[3 * n:]
+
+
+def test_exact_attention_trim_equals_the_masked_window(monkeypatch):
+    from training.families.krea2 import attention as A
+    q, k, v = (torch.randn(1, 100, h, 16) for h in (4, 2, 2))
+    mask = torch.zeros(1, 60, dtype=torch.bool)
+    mask[:, :13] = True
+    out = {}
+    for mult, padded in ((1, False), (64, False), (64, True)):
+        monkeypatch.setattr(A, "TRIM_MULTIPLE", mult)
+        monkeypatch.setattr(A, "KEEP_PADDED", padded)
+        p = A.AttentionParams.create_attention_params_from_mask(40, mask)
+        assert p.uniform_seqlen == (None if padded else 53 if mult == 1 else 64)
+        out[mult, padded] = A.attention(q, k, v, p)[:, :53]
+    assert torch.allclose(out[1, False], out[64, False], atol=1e-6)
+    assert torch.allclose(out[1, False], out[64, True], atol=1e-6)

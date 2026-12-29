@@ -21,7 +21,7 @@ the mask is kept then (`uniform_exact` False).
     TAGSCRIBER_ATTN_TRIM=0              keep the padded length and pass the mask (slower raw compute, but far fewer
                                         distinct shapes - what shape-planning backends such as cuDNN or torch.compile
                                         prefer)
-    TAGSCRIBER_ATTN_TRIM_MULTIPLE=N     the rounding (default 64; 1 = exact valid length, the old behaviour)
+    TAGSCRIBER_ATTN_TRIM_MULTIPLE=N     the rounding (default 64, and 1 on AMD ROCm; 1 = exact valid length)
 """
 import logging
 import os
@@ -37,12 +37,24 @@ logger = logging.getLogger(__name__)
 
 # Sequence lengths are rounded up to a multiple of this before attention (Fizgig attention.py:35-47; guarded parse:
 # a typo'd env var names itself instead of a bare ValueError at import).
+# AMD ROCm trims exactly (Fizgig 10, krea2/attention.py): the rounding serves cuDNN's planning, which ROCm does not
+# have, and the padding it leaves keeps the mask on, which costs the attention about a third more time at 1024 px
+# (RX 7900 XT: 128 ms against 95 ms forward and backward).
+_HIP = bool(getattr(torch.version, "hip", None))
+_TRIM_DEFAULT = 1 if _HIP else 64
 try:
-    TRIM_MULTIPLE = int(os.environ.get("TAGSCRIBER_ATTN_TRIM_MULTIPLE", "64") or 64)
+    TRIM_MULTIPLE = int(os.environ.get("TAGSCRIBER_ATTN_TRIM_MULTIPLE", "") or _TRIM_DEFAULT)
 except ValueError:
-    logger.warning("TAGSCRIBER_ATTN_TRIM_MULTIPLE=%r is not an integer - using the default 64",
-                   os.environ.get("TAGSCRIBER_ATTN_TRIM_MULTIPLE"))
-    TRIM_MULTIPLE = 64
+    logger.warning("TAGSCRIBER_ATTN_TRIM_MULTIPLE=%r is not an integer - using the default %d",
+                   os.environ.get("TAGSCRIBER_ATTN_TRIM_MULTIPLE"), _TRIM_DEFAULT)
+    TRIM_MULTIPLE = _TRIM_DEFAULT
+# What sampling.gather_valid_text rounds a caption's length to. Padding is not quite inert in the text-fusion stage, so
+# this stays 64 on ROCm too: the conditioning is what it always was, only the attention window is exact.
+TEXT_PAD_MULTIPLE = TRIM_MULTIPLE if os.environ.get("TAGSCRIBER_ATTN_TRIM_MULTIPLE") else 64
+
+# Set while the blocks are torch.compiled on ROCm: every trimmed length would be a new graph, so they attend the padded
+# length (a multiple of 256) with the mask instead.
+KEEP_PADDED = False
 
 
 @dataclass
@@ -59,7 +71,7 @@ class AttentionParams:
         self.uniform_seqlen = None
         self.uniform_exact = True          # False -> the trimmed window still contains padding
         if (self.seqlens is not None and self.attention_mask is not None
-                and os.environ.get("TAGSCRIBER_ATTN_TRIM", "1") != "0"):
+                and not KEEP_PADDED and os.environ.get("TAGSCRIBER_ATTN_TRIM", "1") != "0"):
             if bool(torch.all(self.seqlens == self.seqlens[0])):
                 valid = int(self.seqlens[0])
                 q = TRIM_MULTIPLE

@@ -781,6 +781,37 @@ def dataset_config(desc, values: dict, image_folder: str, cache_root_dir: Path |
             "caption_separator": ","}
 
 
+def small_start_side(desc, values: dict) -> int:
+    """Small start: the square side the first part of the run trains at, or 0 (off, not below Training size, or a run
+    it is not for: an edit, a slider, a fine-tune, batches above 1). Fizgig 10 families/launch.py stage_mp."""
+    raw = str(values.get("STAGE_MP") or "Off").strip()
+    if raw.lower() in ("off", "none", "0") or not desc.size_stages:
+        return 0
+    try:
+        side = training_side(raw)
+    except ValueError:
+        return 0
+    if edit_on(desc, values) or slider_on(desc, values) or ft_on(desc, values) \
+            or int(values.get("DATASET_BATCH_SIZE") or 1) > 1:
+        return 0
+    return side if 256 <= side < training_side(values.get("DATASET_MEGAPIXELS")) else 0
+
+
+def small_start_until(values: dict) -> float:
+    """The share of the run at the smaller size."""
+    try:
+        return max(0.05, min(0.9, float(str(values.get("STAGE_UNTIL") or "30").strip().rstrip("%")) / 100))
+    except ValueError:
+        return 0.3
+
+
+def small_start_config(ds: dict, side: int) -> dict:
+    """The run's dataset config at the smaller size: its own latent cache folder, the captions' cache shared."""
+    return {**ds, "resolution": [side, side], "datasets": [
+        {**d, "cache_directory": f"{d['cache_directory']}-{side}px", "text_cache_directory": d["cache_directory"]}
+        for d in ds["datasets"]]}
+
+
 def train_kwargs(desc, values: dict, run_dir: Path, models: dict, *, captioner: dict | None = None,
                  trigger: str = "", trigger_position: str = "start", image_folder: str = "",
                  resume: str = "") -> tuple[dict, list[str]]:
@@ -978,6 +1009,10 @@ def build_run(desc, values: dict, image_folder: str, models: dict, *, captioner:
     ds_path.write_text(json.dumps(ds, indent=2), encoding="utf-8")
     kw, prompts = train_kwargs(desc, values, run_dir, models, captioner=captioner, trigger=trigger,
                                trigger_position=trigger_position, image_folder=image_folder, resume=resume)
+    small, small_path = small_start_side(desc, values), run_dir / "dataset_small.json"
+    if small:
+        small_path.write_text(json.dumps(small_start_config(ds, small), indent=2), encoding="utf-8")
+        kw.update(stage_dataset_config=str(small_path), stage_until=small_start_until(values))
     prompts_path = run_dir / "sample_prompts.txt"
     prompts_path.write_text("\n".join(prompts) + ("\n" if prompts else ""), encoding="utf-8")
     cfg_path = run_dir / "train_config.json"
@@ -998,6 +1033,10 @@ def build_run(desc, values: dict, image_folder: str, models: dict, *, captioner:
                                                 "--dataset", str(ds_path), "--model",
                                                 model_path(desc, models, role), "--skip_existing"]
                            + (["--slider"] if slider_on(desc, values, "pairs") else [])))
+        if small:
+            stages.append((f"Caching latents ({small} px)", [
+                py, "-m", "training.cache", "--family", desc.key, "--stage", "latents", "--dataset", str(small_path),
+                "--model", model_path(desc, models, "vae"), "--skip_existing"]))
     stages.append(("Training", [py, "-m", "training.train", "--config", str(cfg_path)]))
     # a fine-tune's epoch count is its rotations times the window plan's cycle, known only once the trainer has
     # planned the card: the tab reads the real total from the console / the loss log

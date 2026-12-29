@@ -49,6 +49,13 @@ class Krea2Driver(FamilyDriver):
     def compile_targets(self, dit):
         return dit.blocks
 
+    def compile_blocks(self, dit, boundary="inside", blocks_to_swap=0, precision=""):
+        from training.compile import is_rocm
+        from training.families.krea2 import attention
+        n = super().compile_blocks(dit, boundary, blocks_to_swap, precision)
+        attention.KEEP_PADDED = bool(n) and is_rocm()
+        return n
+
     def compile_plan(self, mode, total_steps, precision, blocks_to_swap, mp=0.25, batch=1):
         """Krea 2's own measured rule (training/compile.py should_compile / compile_boundary, Fizgig
         utils/capabilities.py): its compiled-memory figures place the checkpoint inside the graph where it fits and

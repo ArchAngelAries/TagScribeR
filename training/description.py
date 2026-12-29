@@ -194,6 +194,9 @@ class FamilyDescription:
     # Fast Identity Mode: the block ids (driver.block_map) that carry a character's identity, measured. With
     # FAMILY_FAST_ID the LoRA trains these only (Qwen: blocks 10-14). () = no Fast Identity Mode
     identity_blocks: tuple = ()
+    # Small start (Fizgig 10 resolution_stages): the first part of a LoRA run may train at a smaller size. Off for a
+    # family whose clips train at their own size
+    size_stages: bool = True
     # the driver can torch.compile its blocks (FamilyDriver.compile_blocks); the Train tab's Compile Blocks control
     # shows (family_options COMPILE_BLOCKS). The generic Auto rule (FamilyDriver.compile_plan) for a family whose
     # driver does not bring its own: compile_payback_steps {precision: steps} - Auto compiles a run at least that long

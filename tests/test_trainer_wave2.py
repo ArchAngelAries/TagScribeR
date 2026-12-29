@@ -99,7 +99,7 @@ def test_test_compile_failure_names_the_build_tools(monkeypatch, caplog):
     # compile_blocks stops before touching a block
     monkeypatch.setattr(tcompile, "_triton_importable", lambda: True)
     monkeypatch.setattr(tcompile, "triton_matches_torch", lambda *a: (True, ""))
-    monkeypatch.setattr(tcompile, "find_host_compiler", lambda: True)
+    monkeypatch.setattr(tcompile, "find_host_compiler", lambda **k: True)
     holder = type("D", (), {"blocks": torch.nn.ModuleList([torch.nn.Linear(2, 2)])})()
     assert tcompile.compile_blocks(holder, 0) == 0 and isinstance(holder.blocks[0], torch.nn.Linear)
     monkeypatch.setattr(tcompile, "_COMPILE_WORKS", None)             # do not leak the cached False

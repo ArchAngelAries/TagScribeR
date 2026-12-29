@@ -814,6 +814,13 @@ needs bitsandbytes). fp8 checkpoints are loaded as they are.</li>
 uses as few as fit.</li>
 <li><b>Training size</b> sets the training resolution, as a pixel side (256, 512, 768, 1024 px) or in megapixels. Higher is
 sharper but slower and needs more memory; 256 px suits quick tests.</li>
+<li><b>Small start size</b> (all settings) trains the first part of a run at a smaller size, then switches to Training
+size. The small steps are much faster and teach shape and pose; the rest adds detail. <b>Small start lasts</b> sets the
+share. Allow a few more epochs, as the likeness can arrive a little later.</li>
+<li><b>Steps getting slower?</b> After each epoch the console prints a <code>[speed]</code> line with the graphics
+card's clock, temperature and free VRAM. A card at its temperature limit lowers its own clock and every step takes
+longer; the console warns when that happens. Better airflow, a lower power limit or an undervolt in the driver's tuning
+page usually gives speed back.</li>
 <li><b>Gradient accumulation</b> gives a bigger effective batch without more memory.</li>
 <li>With <b>Blocks to swap</b> on an INT8 base, the swapped blocks' weights wait in system RAM, so the whole INT8
 model never has to fit on the card first.</li>

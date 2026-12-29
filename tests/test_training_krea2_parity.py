@@ -241,6 +241,7 @@ def _forward(dit, noise, txt, mask, t=0.4):
 
 
 def test_trim_decision_follows_fizgigs_rules(monkeypatch):
+    monkeypatch.setattr(A, "TRIM_MULTIPLE", 64)                                           # the default off ROCm
     mask = torch.zeros(1, 64, dtype=torch.bool)
     mask[0, :40] = True
     p = A.AttentionParams.create_attention_params_from_mask(16, mask)

@@ -349,6 +349,50 @@ def _preview_vram(tag, reset_peak=False):
         pass
 
 
+def small_share(epoch, epochs, until, blend):
+    """An epoch's share of steps at the smaller size: 1 before the blend, 0 after it, a straight line between (Fizgig
+    10 families/train.py _low_share)."""
+    x = (epoch + 0.5) / max(1, epochs)
+    a, b = float(until) - float(blend) / 2, float(until) + float(blend) / 2
+    return 1.0 if x <= a else 0.0 if x >= b else (b - x) / (b - a)
+
+
+class _Heat:
+    """Where an epoch's time went, beside its s/step: loading, the card's clock and temperature, free VRAM. A card at
+    its temperature limit lowers its clock and trains slower and slower without an error, so that is said once."""
+
+    def __init__(self, device):
+        from core.gpu_sensors import Monitor
+        self.monitor = Monitor().start() if device.type == "cuda" else None
+        self.loading = 0.0
+        self._told_heat = self._told_vram = False
+
+    def epoch(self):
+        self.loading = 0.0
+        if self.monitor:
+            self.monitor.take()              # previews and saves between epochs are not training speed
+
+    def report(self, steps):
+        if not self.monitor:
+            return
+        from core.gpu_sensors import heat_problem, summary
+        got, best = self.monitor.take(), self.monitor.best_clock
+        free = torch.cuda.mem_get_info()[0] / 1024 ** 3
+        logger.info("[speed] " + "  ".join(x for x in (summary(got, best), f"free VRAM {free:.1f} GB",
+                                                       f"loading {self.loading / max(1, steps):.2f}s/step") if x))
+        if heat_problem(got, best) and not self._told_heat:
+            self._told_heat = True
+            logger.warning("[speed] The graphics card is at its temperature limit and is slowing itself down (see the "
+                           "clock above against its best), so every step takes longer. Better case airflow, a lower "
+                           "power limit or an undervolt in the driver's tuning page usually gives speed back. A hotspot "
+                           "at 105 C or more with the fan at full speed can also mean the cooler is not seated well.")
+        if free < 0.4 and not self._told_vram:
+            self._told_vram = True
+            logger.warning("[speed] Almost no VRAM is free. Windows moves data to much slower system memory when the "
+                           "card is full: close other programs that use the GPU, or pick a smaller training size or "
+                           "4-bit (NF4) base precision.")
+
+
 def _small_card_previews():
     """Cards under 20 GB get the low-memory preview treatment: the training model parks on CPU for the VAE decode,
     and a family that says so (description.preview_small_card_cap: Krea 2, 768 px) renders on a smaller canvas.
@@ -789,6 +833,7 @@ class _FineTune:
 
 def train_family(family, dit_path, dataset_config, output_dir, output_name, *, network_dim=32, network_alpha=32,
                  learning_rate=1e-4, max_train_epochs=16, save_every_n_epochs=1, save_state=False,
+                 stage_dataset_config=None, stage_until=0.3, stage_blend=0.1,
                  save_state_on_train_end=False, keep_last_n_states=2, keep_all_states=False, seed=42, precision="bf16",
                  training_adapter=None, training_adapter_strength=1.0,
                  context_lora_path=None, context_lora_strength=1.0, min_timestep=0.0, max_timestep=1.0,
@@ -948,6 +993,18 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
             logger.info("[slider] previews use the pairs' caption: '%s'", shared)
     if slider:
         driver.slider_setup(dataset)
+    small = None
+    if stage_dataset_config and not slider and not finetune and dataset.batch_size == 1:
+        if isinstance(stage_dataset_config, str):
+            with open(stage_dataset_config, encoding="utf-8") as f:
+                stage_dataset_config = json.load(f)
+        small = TrainingDataset(stage_dataset_config, arch, desc.spatial_factor, desc.bucket_step)
+        if small.prepare_for_training() == 0:
+            logger.warning("[small start] the smaller size has no cache - this run trains at the full size throughout")
+            small = None
+        else:
+            logger.info(f"[small start] the first {float(stage_until) * 100:.0f}% of the epochs at "
+                        f"{small.config['resolution'][0]} px, then {dataset.config['resolution'][0]} px")
     steps_per_epoch = len(dataset)
     opt_steps_per_epoch = math.ceil(steps_per_epoch / gradient_accumulation)
     if dataset.batch_size > 1 and (log_per_image_loss or per_image_lr or auto_recaption or warmup_look_outliers):
@@ -1481,6 +1538,7 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
             ema.update()
         optimizer.zero_grad(set_to_none=True)
 
+    heat = _Heat(device)
     for epoch in range(start_epoch, max_train_epochs):
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
@@ -1488,17 +1546,26 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
             optimizer = params = None       # let go of the outgoing window before the swap, or both sit in VRAM
             params, optimizer = ftr.enter(epoch)                 # the epoch's window, and a fresh optimizer for it
         dataset.shuffle(seed + epoch + 1)
+        share = small_share(epoch, max_train_epochs, stage_until, stage_blend) if small else 0.0
+        if small:
+            small.shuffle(seed + epoch + 1)
+            logger.info(f"[small start] epoch {epoch + 1}: {share * 100:.0f}% of the steps at the smaller size")
         data_rng = random.Random(seed * 1000003 + epoch)
         t0 = time.time()
         if optimizer is not None:
             optimizer.zero_grad(set_to_none=True)
         pending = 0
+        heat.epoch()
         for i in range(steps_per_epoch):
             if epoch < 2 and getattr(driver, "warmup_note", False) and time.time() - warmup_note_last > 30.0:
                 warmup_note_last = time.time()
                 logger.info("[warm-up] Warm-up phase - the first two epochs start slowly while the GPU plans kernels "
                             "and fills its caches. Nothing is stuck; full speed arrives from epoch 3.")
-            batch = dataset.get_batch(i, data_rng)
+            _td = time.time()
+            # the step's size comes from the epoch and the step alone, so a resumed run draws the same
+            at_small = share > 0 and random.Random((epoch + 1) * 100003 + i).random() < share
+            batch = small.get_batch(i % len(small), data_rng) if at_small else dataset.get_batch(i, data_rng)
+            heat.loading += time.time() - _td
             if watch.excluded(batch):          # two failed AI recaptions and still stuck: no forward, no loss
                 recorder.drop(step=i)
                 global_step += 1
@@ -1587,6 +1654,7 @@ def train_family(family, dit_path, dataset_config, output_dir, output_name, *, n
                     f"lr={learning_rate if optimizer is None else optimizer.param_groups[0]['lr']:.3e}  "
                     f"peak VRAM {peak:.1f} GB"
                     + (f"  {group_rates(optimizer)}" if optimizer is not None and owns_its_rate(optimizer) else ""))
+        heat.report(steps_per_epoch)
         driver.after_epoch(epoch, steps_per_epoch * (max_train_epochs - epoch - 1))
         if adaptive:
             adaptive.epoch_boundary(epoch, recorder.moving_average, net.trainable_modules(), optimizer)

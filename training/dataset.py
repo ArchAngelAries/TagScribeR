@@ -257,6 +257,7 @@ class ItemInfo:
         self.content: Optional[np.ndarray] = None
         self.control_content: Optional[list] = None
         self.cache_directory: Optional[str] = None
+        self.text_directory: Optional[str] = None    # where the captions' cache is, when not in cache_directory
         self.control_signature: tuple = ()   # training: the cached before-image shapes (control_signature)
 
     def __repr__(self):
@@ -417,7 +418,8 @@ class TrainingDataset:
                     continue
                 it = ItemInfo(stem, caption, size, self.selector.get_bucket_resolution(size),
                               latent_cache_path(cache_dir, stem, size, self.arch))
-                it.text_encoder_output_cache_path = text_cache_path(cache_dir, stem, self.arch)
+                it.text_directory = d.get("text_cache_directory") or cache_dir
+                it.text_encoder_output_cache_path = text_cache_path(it.text_directory, stem, self.arch)
                 it.image_path, it.cache_directory = path, cache_dir
                 it.control_paths = [ctrl[n] for n in pairs.get(stem, [])]
                 items.append(it)
@@ -485,7 +487,7 @@ class TrainingDataset:
             # the partner images are claimed by the longest names first, as the cache stage paired them
             pairs = partner_map([k for k, *_ in found], ctrl) if ctrl else {}
             for item_key, w, h, cache_file in found:
-                te = text_cache_path(cache_dir, item_key, self.arch)
+                te = text_cache_path(d.get("text_cache_directory") or cache_dir, item_key, self.arch)
                 if not os.path.exists(te):
                     missing_te += 1
                     continue
@@ -501,6 +503,7 @@ class TrainingDataset:
                 it.control_signature = control_signature(keys)
                 it.text_encoder_output_cache_path = te
                 it.cache_directory = cache_dir
+                it.text_directory = d.get("text_cache_directory") or cache_dir
                 it.image_path = next((os.path.join(img_dir, item_key + e) for e in IMAGE_EXTENSIONS
                                       if os.path.exists(os.path.join(img_dir, item_key + e))), None)
                 self.buckets.setdefault(bucket, []).extend([it] * max(1, int(d.get("num_repeats", 1))))
@@ -556,12 +559,12 @@ class TrainingDataset:
     def _text_file(self, it: ItemInfo, rng: random.Random) -> str:
         """The conditioning file for this step: the caption, a shuffled variant, or (dropout) the empty caption."""
         if self.caption_dropout and rng.random() < self.caption_dropout:
-            p = empty_cache_path(it.cache_directory, self.arch)
+            p = empty_cache_path(it.text_directory or it.cache_directory, self.arch)
             if os.path.exists(p):
                 return p
         if self.variants:
             choices = [it.text_encoder_output_cache_path] + [
-                p for p in (text_cache_path(it.cache_directory, it.item_key, self.arch, i) for i in range(self.variants))
+                p for p in (text_cache_path(it.text_directory or it.cache_directory, it.item_key, self.arch, i) for i in range(self.variants))
                 if os.path.exists(p)]
             return rng.choice(choices)
         return it.text_encoder_output_cache_path

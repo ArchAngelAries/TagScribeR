@@ -278,7 +278,7 @@ PARAMS: tuple[Param, ...] = (
       "overall. Krea 2 (measured upstream on NVIDIA, not by TagScribeR): about 2x per step on INT8, 1.28x on 4-bit, break-even about "
       "600 steps on INT8, 1200 on 4-bit. Qwen Image 2.1: 1.43x on INT8, 1.15x on bf16, no extra memory; Auto compiles "
       "runs of 300+ steps on INT8 and 800+ on bf16, never 4-bit (On still does). It mainly benefits NVIDIA cards: "
-      "on AMD ROCm Auto leaves it OFF (it recompiles for every bucket shape on HIP; On overrides that). Needs Triton "
+      "on AMD ROCm Auto leaves it OFF (On overrides that: about 5% faster per step on an RX 7900 XT, after a pause for each new picture shape). Needs Triton "
       "and, on Windows, the C++ Build Tools. Never used with Blocks to swap. Outside = On with the gradient "
       "checkpoint kept outside the compiled region (the high-resolution fit, chosen automatically when needed).",
       options=("Auto", "On", "Off", "Outside"), advanced=True, family_only="option"),
@@ -413,6 +413,15 @@ PARAMS: tuple[Param, ...] = (
       "sharper but slower and more VRAM. 256 px is the fastest and good for a quick test; it learns shapes and "
       "colours, not fine detail.",
       options=("256 px", "512 px", "768 px", "1024 px", "0.25", "0.37", "0.5", "0.75", "1.0", "1.5", "2.0", "2.4", "3.0", "4.2")),
+    P("STAGE_MP", "Small start size", CHOICE, "Off", "Dataset",
+      "Trains the first part of the run at this smaller size and the rest at Training size. The small steps are much "
+      "faster and teach shape and pose; the full-size part adds the detail. The likeness can arrive a little later, so "
+      "allow a few more epochs. Must be below Training size. Ordinary LoRA runs at batch size 1 only: not edits, "
+      "sliders or fine-tunes. The small copies are cached beside the full-size ones.",
+      options=("Off", "256 px", "512 px", "768 px", "0.25", "0.37", "0.5", "0.75"), family_only="stages"),
+    P("STAGE_UNTIL", "Small start lasts", CHOICE, "30%", "Dataset",
+      "The share of the epochs trained at Small start size. The change to the full size is spread over a tenth of the "
+      "run.", options=("20%", "30%", "50%", "70%"), family_only="stages"),
     P("DATASET_BATCH_SIZE", "Batch size", INT, 1, "Dataset",
       "Images per step. Families with variable-length conditioning (Qwen Image) train at 1 - use Gradient "
       "accumulation for a bigger effective batch. Hard-image tracking needs 1.", minimum=1, maximum=64),
@@ -646,6 +655,8 @@ def family_shows(param: Param, desc) -> bool:
         return bool(desc.preview_speed()) and not desc.samples_turbo_pace
     if f == "turbo_pace":
         return bool(desc.preview_speed()) and desc.samples_turbo_pace
+    if f == "stages":
+        return bool(getattr(desc, "size_stages", True))
     if f == "option":
         return param.key in desc.family_options
     return True

@@ -1,5 +1,9 @@
 # Next session: where the work stands (handoff, 2026-11-10)
 
+> **2026-12-29:** start with `audit/15_fizgig_10_and_ai_toolkit.md`. For the owner to check: the new look on a real
+> screen (title bar colour, motion, light theme); Krea 2 at 256 or 512 px with Use spare VRAM for speed on and off (compare the
+> `[speed]` lines and shared memory); the "quicker steps" and "Style, CAME optimizer" presets against a known dataset.
+>
 > **2026-12-28:** newer state is in PORT_PLAN ("State on 2026-12-28") and in section 3 of `UI_UX_REDESIGN.md` (what
 > the Studio layout has and lacks). The work is on `port/v8-wave2`, not merged. For the owner to check on the real
 > card: a Krea 2 run at 256 or 512 px and its `[speed]` lines; pausing and resuming it; a preview; Muon if wanted;

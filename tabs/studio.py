@@ -156,7 +156,7 @@ def heat_tiles(readings, best_clock: int) -> list[tuple[str, str, str]]:
         return []
     slow = "warning" if heat_problem(readings, best_clock) else ""
     now = readings[-1]
-    return [("Heat", f"{now.temp} °C", slow), ("Too hot: clock" if slow else "GPU clock", f"{now.clock / 1000:.2f} GHz", slow)]
+    return [("Heat", f"{now.temp} °C", slow), ("Too hot: GHz" if slow else "GPU GHz", f"{now.clock / 1000:.2f}", slow)]
 
 
 class EmptyState(QWidget):

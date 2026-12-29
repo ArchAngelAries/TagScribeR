@@ -480,9 +480,17 @@ cfg.update({"paths.collections_dir": str(COLL_DIR), "paths.edits_dir": str(EDITS
 
 app = QApplication.instance() or QApplication(sys.argv)
 app.setApplicationName("TagScribeR")
+from PySide6.QtGui import QFontDatabase  # noqa: E402
+
+# the offscreen platform does not know the Windows fonts by itself: without them the first font found is used
+for _font in ("segoeui.ttf", "segoeuib.ttf", "seguisb.ttf", "segoeuii.ttf", "consola.ttf"):
+    QFontDatabase.addApplicationFont(os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", _font))
 
 from tabs.settings import apply_theme  # noqa: E402
 
+from tabs import theme as _theme  # noqa: E402
+
+_theme.set_studio(settings().get("ui.layout") == "studio", restyle=False)      # as main.py does at start
 apply_theme(settings().get("ui.theme"))
 
 import main as app_main  # noqa: E402
@@ -1134,6 +1142,16 @@ def make_samples(c: Ctx, run_dir: Path) -> None:
             i += 1
 
 
+def make_loss_log(run_dir: Path, steps=171, per_epoch=20) -> None:
+    """The per-step loss file the chart reads, as a run writes it (made-up numbers)."""
+    from training.step_log import StepLog
+    rng, log = random.Random(3), StepLog(str(run_dir), "my_lora")
+    for i in range(1, steps + 1):
+        e = (i - 1) // per_epoch
+        log.add(i, e + 1, 0.11 + 0.09 * math.exp(-i / 60) + rng.gauss(0, 0.022), EPOCH_LR[min(e, 7)])
+    log.flush()
+
+
 def shot_train_running(c: Ctx) -> Scene:
     c.go(5)
     t = c.window.tab_train
@@ -1143,6 +1161,9 @@ def shot_train_running(c: Ctx) -> Scene:
         t.sections[g][0].toggle.setChecked(True)
     run, stage = fake_run(c)
     make_samples(c, run.run_dir)
+    make_loss_log(run.run_dir)
+    t.heat.start = lambda: None                                  # demo readings, never this machine's card
+    t.heat.tiles = lambda: [("Heat", "72 \u00b0C", ""), ("GPU GHz", "2.40", "")]
     t.run, t.stage_index, t._run_ctx = run, stage, (t.desc, t.collect(), str(DEMO_DIR))
     t.tracker.reset(30)
     t.chart.clear()
@@ -1223,7 +1244,7 @@ def shot_train_samples(c: Ctx) -> Scene:
     t.console.clear()
     t._console("[sample] epoch 8: 2 preview(s) -> " + NEUTRAL["runs"] + "\\my_lora\\sample")
     t.samples.clear()
-    t._refresh_samples()
+    t._samples_sig = None
     _show_run_tab(t, 1)
     c.idle(1.0)
     t._refresh_samples()
@@ -1443,7 +1464,7 @@ def build_shots() -> None:
         Note(g("tab_metadata.lbl_audit"),
              "Audit counts what the chosen images reveal: GPS location, device serial numbers, AI generation data and more.",
              (0.3, 0.77)),
-        Note(lambda s: WINDOW.tab_metadata.findChildren(QGroupBox)[0],
+        Note(lambda s: next(b for b in WINDOW.tab_metadata.findChildren(QGroupBox) if b.isVisible()),
              "Choose what to remove. Cleaning is lossless: pixels are never re-encoded.", (0.3, 0.91)),
     ]))
     S(Shot("09_train_setup.png", shot_train_setup, [
@@ -1456,11 +1477,11 @@ def build_shots() -> None:
     ]))
     S(Shot("10_train_running.png", shot_train_running, [
         Note(lambda s: WINDOW.tab_train.chart,
-             "Loss per epoch (green) and learning rate (dashed). Arrows mark Adaptive LR decisions.", (0.3, 0.5)),
-        Note(lambda s: [WINDOW.tab_train.lbl_status, WINDOW.tab_train.progress],
-             "Live status: epoch, step, speed and time remaining, read from the trainer's output.", (0.3, 0.3)),
-        Note(g("tab_train.console"),
-             "The full console output of the cache and training stages, also saved as run.log.", (0.3, 0.75)),
+             "Loss per step and per epoch, and the learning rate (dashed). Arrows mark Adaptive LR decisions.", (0.3, 0.5)),
+        Note(g("tab_train.hero"),
+             "Live status: progress, time left, speed, loss, and the graphics card's heat and clock.", (0.3, 0.3)),
+        Note(lambda s: WINDOW.tab_train.run_tabs.tabBar(),
+             "Loss, preview pictures and the full console output (also saved as run.log), one tab each.", (0.3, 0.75)),
         Note(lambda s: WINDOW.memory_strip.bar,
              "VRAM and RAM in use, on every tab. The white mark is the peak of this run.", (0.3, 0.9)),
     ], after=reset_train))

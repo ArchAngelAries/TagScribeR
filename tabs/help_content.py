@@ -844,8 +844,16 @@ size. The small steps are much faster and teach shape and pose; the rest adds de
 share. Allow a few more epochs, as the likeness can arrive a little later.</li>
 <li><b>Steps getting slower?</b> After each epoch the console prints a <code>[speed]</code> line with the graphics
 card's clock, temperature and free VRAM. A card at its temperature limit lowers its own clock and every step takes
-longer; the console warns when that happens. Better airflow, a lower power limit or an undervolt in the driver's tuning
-page usually gives speed back.</li>
+longer; the console warns when that happens.
+<ul>
+<li><b>Test it:</b> compare the clock in the first <code>[speed]</code> line with one ten minutes later. If it fell by
+a quarter and the temperature is at 105 °C or more, heat is costing you about that much speed.</li>
+<li><b>Try, one at a time:</b> open the side panel of the case; clean the dust; raise the case fans; then, in the
+driver's tuning page, a power limit about 10% lower or a small undervolt. Change one thing, train an epoch and compare
+seconds per step. If the driver resets or a run crashes, undo the last step.</li>
+<li>A hotspot far above the normal temperature (30 °C or more) with the fan at full speed points at the cooler itself:
+its paste or its seating. That is a job for the warranty or a repair shop.</li>
+</ul></li>
 <li><b>Gradient accumulation</b> gives a bigger effective batch without more memory.</li>
 <li>With <b>Blocks to swap</b> on an INT8 base, the swapped blocks' weights wait in system RAM, so the whole INT8
 model never has to fit on the card first.</li>

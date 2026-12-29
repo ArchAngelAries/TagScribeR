@@ -5,6 +5,17 @@ Status on 2026-10-19. Development notes, not user documentation. Read `CLAUDE.md
 This file is the ONE tracked roadmap: the Fizgig port, TagScribeR's own fixes and improvements, the longer-term
 roadmap, and the documentation ledger. Update it in the same commit as the work it describes.
 
+## State on 2026-12-29
+
+`audit/15_fizgig_10_and_ai_toolkit.md` covers Fizgig 10 (every title since `c11134a2`, the diffs that matter) and AI
+Toolkit, with the order of what is left and the speed measurements. It replaces the "Not done" list below. Done that day,
+unit-tested, no real run: non-finite losses and gradients, the slower-steps warning, CAME with its Style presets, stills
+without a VAE frame cache, convolutions in bands and per-picture memory release on ROCm, "Use spare VRAM for speed" and
+"Blocks to train" (Krea 2, TagScribeR's own).
+
+**Decision:** the Studio layout and the TagScribeR dark theme are now the default for everyone, existing installs
+included (once; Classic keeps the old theme). The owner asked for the new look, which overrides decisions 1 and 4 below.
+
 ## State on 2026-12-28
 
 Fizgig's current head is well past the target below (769 commits after `c11134a2`, version 9.9.6 and later). That

@@ -108,6 +108,14 @@ is a dataset studio with training built in.
 - **Untrusted text stays text:** captions, file metadata and server replies are never interpreted as markup.
 - A full security and privacy review is in [docs/dev/audit](docs/dev/audit/14_security_privacy_safety_review.md).
 
+**Speed and memory (Krea 2, and AMD cards)**
+
+- **Use spare VRAM for speed** computes blocks once instead of twice when your card has room, with the same result, and
+  the **quicker steps** preset trains the later half of the model. In a synthetic test on an RX 7900 XT a 256 px
+  step went from 1.5 to about 0.8 seconds with both; the quality of half-model LoRAs has not been compared yet.
+- **Less VRAM on AMD** for previews and for caching pictures, and a warning when steps get slower during a run.
+- **Muon and CAME** optimizers, with a CAME preset for styles.
+
 **Everyday use**
 
 - **Ctrl+K command palette, a searchable Help Center** (F1 opens help for the current tab) and tooltips on every
@@ -393,7 +401,7 @@ Planned, roughly in this order. Nothing here is promised by a date.
 
 **Training**
 
-- The Muon optimizer and presets built on it, MOSS-Image's newer recipes, training maps, masked training, and more
+- Masked training, presets built on Muon, MOSS-Image's newer recipes, training maps, a validation loss, and more
   model families (Z-Image Turbo and Base, Flux 3 Image Klein, Fibo 2.0).
 - The remaining Krea 2 features (the NVIDIA fp8 fast path, Turbo-checkpoint previews, reference modules).
 - The remaining MiniMax H3 features (video clips, audio and voice, its full fine-tune, 4-bit HQQ).

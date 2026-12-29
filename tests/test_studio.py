@@ -87,7 +87,7 @@ def test_the_light_takes_the_colours_of_the_picture(app):
 
 def test_heat_turns_orange_only_when_it_slows_the_card():
     fine = [Reading(2100, 84)] * 4
-    assert studio.heat_tiles(fine, 2110) == [("Heat", "84 °C", ""), ("GPU clock", "2.10 GHz", "")]
+    assert studio.heat_tiles(fine, 2110) == [("Heat", "84 °C", ""), ("GPU GHz", "2.10", "")]
     assert studio.heat_tiles([Reading(1400, 110)] * 4, 2110)[0][2] == "warning"
     assert studio.heat_tiles([], 0) == []
 

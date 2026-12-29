@@ -130,6 +130,10 @@ in some panels and collapsible toggles in others, at two different sizes; messag
 
 ## 3. Design direction: "Trace"
 
+> **2026-12-29: the default look.** On top of the layout below: a wall of pictures in their own shapes
+> (`tabs/workspace/wall.py`), light taken from the picked picture (`tabs/ambient.py`), a run dashboard and an opening
+> screen (`tabs/studio.py`), new dark tokens. Checked in offscreen renders only, not on a real screen.
+>
 > **Built 2026-12-28** as the optional *Studio* layout (`tabs/shell.py`, `tabs/motion.py`, `theme.studio_qss`): the
 > rail, the top bar with the folder switcher, count chips, job chip and command field, quieter outlines, one-tile
 > cards with a tick, whole caption lines, a form measure on Settings, the training headline. The owner asked for

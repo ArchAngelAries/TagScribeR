@@ -114,8 +114,8 @@ class DatasetBrowser(QWidget):
         self.btn_redo.clicked.connect(ctx.redo)
         ctx.undo_stack.canUndoChanged.connect(self.btn_undo.setEnabled)
         ctx.undo_stack.canRedoChanged.connect(self.btn_redo.setEnabled)
-        ctx.undo_stack.undoTextChanged.connect(lambda t: self.btn_undo.setToolTip(f"Undo {t} (Ctrl+Z)"))
-        ctx.undo_stack.redoTextChanged.connect(lambda t: self.btn_redo.setToolTip(f"Redo {t} (Ctrl+Y)"))
+        ctx.undo_stack.undoTextChanged.connect(self._undo_text)   # methods, not lambdas: Qt drops them with
+        ctx.undo_stack.redoTextChanged.connect(self._redo_text)   # the panel; the undo stack outlives it
         self.btn_save = QPushButton("💾 Save")
         self.btn_save.setStyleSheet("background-color: #0984e3; color: white; font-weight: bold;")
         self.btn_save.setToolTip("Save changed captions to disk (Ctrl+S). Previous versions are backed up.")
@@ -199,6 +199,12 @@ class DatasetBrowser(QWidget):
             self._show_filter_errors(self._proxy.configure(
                 self.combo_sort.currentText(), self.btn_desc.isChecked(), self.inp_filter.text()))
             self.update_status()
+
+    def _undo_text(self, text: str) -> None:
+        self.btn_undo.setToolTip(f"Undo {text} (Ctrl+Z)")
+
+    def _redo_text(self, text: str) -> None:
+        self.btn_redo.setToolTip(f"Redo {text} (Ctrl+Y)")
 
     def showEvent(self, event):
         super().showEvent(event)

@@ -48,17 +48,25 @@ def close_leftover_windows():
     yield
     try:
         from PySide6.QtCore import QCoreApplication, QEvent
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication, QMessageBox
     except ImportError:
         return
     app = QApplication.instance()
     if not isinstance(app, QApplication):
         return
-    for w in list(app.topLevelWidgets()):
-        try:
-            w.close()
-            w.deleteLater()
-        except RuntimeError:               # already deleted on the C++ side
-            pass
+    # A main window asks before it closes over a "running" training tab or unsaved captions a test left behind, and
+    # nobody is there to answer: the whole suite then waits for ever. Leftover state is forgotten, prompts answered.
+    train_tab = sys.modules.get("tabs.train")
+    if train_tab is not None:
+        train_tab._ACTIVE.clear()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+        mp.setattr(QMessageBox, "exec", lambda self: QMessageBox.Discard)
+        for w in list(app.topLevelWidgets()):
+            try:
+                w.close()
+                w.deleteLater()
+            except RuntimeError:           # already deleted on the C++ side
+                pass
     QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     app.processEvents()

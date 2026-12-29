@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QRect, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QFont, QPainter
+from PySide6.QtGui import QFont, QLinearGradient, QPainter, QRadialGradient
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QMenu, QPushButton, QStyle, QStyledItemDelegate,
                                QVBoxLayout, QWidget)
 
@@ -18,7 +18,7 @@ from tabs.motion import Spring
 
 KEY = "ui.layout"
 CHOICES = (("Classic", "classic"), ("Studio", "studio"))
-RAIL, ROW, UNLIMITED = 92, 62, 16777215
+RAIL, ROW, UNLIMITED = 100, 70, 16777215
 PURPOSE = ("Look through a dataset, tag it and check its health.",
            "Let a vision model write captions, then review them.",
            "Crop, resize and adjust copies; your originals stay as they are.",
@@ -45,16 +45,19 @@ class RailDelegate(QStyledItemDelegate):
         r = option.rect
         p.save()
         color = theme.qcolor("text_primary" if on else "text_secondary")
+        here = bool(option.state & QStyle.State_Selected)
         ic = index.data(Qt.DecorationRole)
         if ic is not None:
             record = icons.lookup(ic)
-            drawn = icons.icon(record[0], color.name()) if record else ic
-            drawn.paint(p, QRect(r.center().x() - 11, r.top() + 10, 22, 22))
+            ink = theme.color("text_on_accent") if here else color.name()
+            drawn = icons.icon(record[0], ink) if record else ic
+            drawn.paint(p, QRect(r.center().x() - 12, r.top() + 12, 24, 24))
         f = QFont(option.font)
-        f.setPointSizeF(8)
+        f.setPointSizeF(8.5)
+        f.setWeight(QFont.DemiBold if here else QFont.Normal)
         p.setFont(f)
         p.setPen(color)
-        p.drawText(r.adjusted(0, 36, 0, -6), Qt.AlignHCenter | Qt.AlignTop, index.data(Qt.DisplayRole))
+        p.drawText(r.adjusted(-4, 45, 4, 0), Qt.AlignHCenter | Qt.AlignTop, index.data(Qt.DisplayRole))
         if option.state & QStyle.State_HasFocus and option.state & QStyle.State_KeyboardFocusChange:
             p.setPen(theme.qcolor("focus"))
             p.drawRoundedRect(QRectF(r).adjusted(3, 3, -3, -3), 10, 10)
@@ -89,11 +92,19 @@ class NavList(QListWidget):
             p.setRenderHint(QPainter.Antialiasing)
             p.setPen(Qt.NoPen)
             top = self.visualItemRect(self.item(0)).top() + self._mark.value
-            left = self.visualItemRect(self.item(0)).left()
-            p.setBrush(theme.qcolor("accent_subtle"))
-            p.drawRoundedRect(QRectF(left + 6, top + 3, RAIL - 20, ROW - 6), 12, 12)
-            p.setBrush(theme.qcolor("accent"))
-            p.drawRoundedRect(QRectF(left + 6, top + ROW / 2 - 10, 3, 20), 1.5, 1.5)
+            tile = QRectF(self.visualItemRect(self.item(0)).center().x() - 27, top + 5, 54, 38)
+            glow = QRadialGradient(tile.center(), 50)               # the mark lights what is around it
+            c = theme.qcolor("accent")
+            for stop, a in ((0.0, 90), (0.55, 34), (1.0, 0)):
+                c.setAlpha(a)
+                glow.setColorAt(stop, c)
+            p.setBrush(glow)
+            p.drawEllipse(tile.center(), 50, 50)
+            sweep = QLinearGradient(tile.topLeft(), tile.bottomRight())
+            sweep.setColorAt(0, theme.qcolor("accent"))
+            sweep.setColorAt(1, theme.qcolor("accent_2"))
+            p.setBrush(sweep)
+            p.drawRoundedRect(tile, 14, 14)
             p.end()
         super().paintEvent(event)
 
@@ -128,7 +139,7 @@ class TopBar(QWidget):
         self.setObjectName("top_bar")
         self.setAttribute(Qt.WA_StyledBackground)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 8, 14, 8)
+        lay.setContentsMargins(22, 14, 18, 14)
         lay.setSpacing(8)
         words = QVBoxLayout()
         words.setSpacing(0)
@@ -262,7 +273,7 @@ def page_changed(window, index: int, before: int) -> None:
     if window.sidebar.studio and window.isVisible() and index != before:
         s = window._page_spring
         s.stop()
-        s.value = 18.0 if index > before else -18.0      # arrives from the side of the rail it lies on
+        s.value = 34.0 if index > before else -34.0      # arrives from the side of the rail it lies on
         s.to(0)
 
 
@@ -275,6 +286,17 @@ def apply(window, studio: bool) -> None:
     window.top_bar.setVisible(studio)
     window.btn_help.setText("Help" if studio else "Help / Manual")
     window.support_bar.set_compact(studio)
+    for i in range(window.stack.count()):                # room between the pane's edge and what is on it
+        lay = window.stack.widget(i).layout()
+        if lay is not None:
+            if not hasattr(window.stack.widget(i), "_classic_margins"):
+                window.stack.widget(i)._classic_margins = lay.contentsMargins()
+            if studio:
+                lay.setContentsMargins(16, 14, 14, 8)
+            else:
+                lay.setContentsMargins(window.stack.widget(i)._classic_margins)
+    for w in [x for x in window.findChildren(QWidget) if hasattr(x, "set_studio") and x is not window.sidebar]:
+        w.set_studio(studio)                             # a page part with a Studio form of its own (may move widgets)
     for w in window.findChildren(QWidget):
         measure = w.property("measure")                  # a form no wider than it reads well
         if measure:

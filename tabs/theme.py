@@ -58,6 +58,7 @@ class Tokens:
     mono_family: str = '"Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace'
     # the focus ring: 3:1 against the control borders AND the panels, which the accent itself cannot be in both themes
     focus_ring: str = ""
+    accent_2: str = "#4aa8ff"                   # the far end of the signature gradient (accent -> accent_2)
     extra: dict = field(default_factory=dict)   # painter colours that are not a token (the legacy set's exact values)
 
     @property
@@ -105,13 +106,13 @@ PAINT_KEYS = {
 
 DARK = Tokens(
     name="tagscriber_dark", label="TagScribeR dark", dark=True,
-    bg_app="#16181b", bg_surface="#1d2024", bg_raised="#252a2f", bg_hover="#2d333a", bg_image="#1a1a1a",
+    bg_app="#0a0c11", bg_surface="#11141b", bg_raised="#1a1f29", bg_hover="#242b38", bg_image="#0a0c11",
     # border_strong is 3:1 against the panels (control borders), the focus ring 3:1 against it
-    border_subtle="#2f353c", border_strong="#6b747e", focus_ring="#5eead4",
-    # white on this accent is 2.7:1, so the dark theme writes dark text on accent and danger fills
-    text_primary="#e6e8eb", text_secondary="#a7aeb6", text_disabled="#6b727a", text_on_accent="#0e1513",
-    accent="#19b394", accent_hover="#2cc9a8", accent_pressed="#12957b",
-    success="#3fb950", warning="#e3b341", danger="#f7766f", info="#58a6ff",   # 4.5:1 on every surface and row tint
+    border_subtle="#272e3b", border_strong="#6f7b8f", focus_ring="#8af5d8",
+    # white on this accent is far too faint, so the dark theme writes dark text on accent and danger fills
+    text_primary="#f2f5fa", text_secondary="#a9b4c4", text_disabled="#667085", text_on_accent="#04140f",
+    accent="#2fe6b4", accent_hover="#62f2cb", accent_pressed="#1cc498", accent_2="#4aa8ff",
+    success="#4ade80", warning="#ffc857", danger="#ff7d7d", info="#6cb6ff",   # 4.5:1 on every surface and row tint
 )
 
 LIGHT = Tokens(
@@ -120,7 +121,7 @@ LIGHT = Tokens(
     border_subtle="#dde1e6", border_strong="#88919b", focus_ring="#06483a",
     text_primary="#1b1f24", text_secondary="#525b65", text_disabled="#8d949c", text_on_accent="#ffffff",
     # white text needs 4.5:1 on the accent and on its hover step, so the light theme's accent steps go darker
-    accent="#0b7b65", accent_hover="#0a6f5b", accent_pressed="#085e4d",
+    accent="#0b7b65", accent_hover="#0a6f5b", accent_pressed="#085e4d", accent_2="#0a66b0",
     success="#17712f", warning="#8a5a00", danger="#bd1e2a", info="#0860c8",   # 4.5:1 on every surface and row tint
 )
 
@@ -142,7 +143,7 @@ LEGACY_COLORS = {
 LEGACY = replace(DARK, name="legacy", label="qt_material", bg_app="#1e1e1e", bg_surface="#232323",
                  bg_raised="#2b2b2b", bg_hover="#333333", border_subtle="#2c2c2c", border_strong="#3c3c3c",
                  text_primary="#dddddd", text_secondary="#8a8a8a", text_disabled="#666666", text_on_accent="#ffffff",
-                 accent="#00b894", accent_hover="#1dc9a5", accent_pressed="#00a07f",
+                 accent="#00b894", accent_hover="#1dc9a5", accent_pressed="#00a07f", accent_2="#00b894",
                  success="#00b894", warning="#fdcb6e", danger="#d63031", info="#81ecec", focus_ring="",
                  extra=LEGACY_COLORS)
 
@@ -784,47 +785,150 @@ def is_studio() -> bool:
 
 
 def _sheet(t: Tokens) -> str:
-    return build_qss(t) + (studio_qss(t) if _studio else "")
+    if not _studio:
+        return build_qss(t)
+    solid = f"QWidget {{\n    background-color: {t.bg_surface};"
+    qss = build_qss(t)
+    assert solid in qss
+    return qss.replace(solid, "QWidget {\n    background-color: transparent;", 1) + studio_qss(t)
+
+
+def gradient(t: Tokens, a: str = "", b: str = "") -> str:
+    """The signature sweep, accent to accent_2, as a stylesheet brush."""
+    return f"qlineargradient(x1:0, y1:0, x2:1, y2:0.35, stop:0 {a or t.accent}, stop:1 {b or t.accent_2})"
+
+
+def glass(t: Tokens, strength: float) -> str:
+    """A translucent panel over the ambient light (tabs/ambient.py)."""
+    return rgba(t.text_primary if t.dark else "#ffffff", strength if t.dark else min(1.0, strength * 9))
 
 
 def studio_qss(t: Tokens) -> str:
-    """Studio: one quiet ground behind everything, the page as a single raised sheet on it, surfaces told apart by
-    their fill instead of an outline, and the accent kept for the action to take and the place you are."""
-    ground = (f"qlineargradient(x1:0, y1:0, x2:0.5, y2:1, stop:0 {blend(t.accent, t.bg_app, 0.10)}, "
-              f"stop:0.45 {t.bg_app}, stop:1 {t.bg_app})")
-    quiet = blend(t.text_primary, t.bg_raised, 0.05)
+    """Studio: panes of glass over a light that comes from the pictures. Surfaces are told apart by how much light they
+    let through, not by outlines; the signature gradient marks the one action to take and the place you are."""
+    pane, card, field, over = glass(t, 0.035), glass(t, 0.05), (
+        "rgba(0, 0, 0, 0.30)" if t.dark else "rgba(255, 255, 255, 0.85)"), glass(t, 0.10)
+    line = rgba(t.text_primary, 0.10 if t.dark else 0.14)
+    top = rgba("#ffffff", 0.14 if t.dark else 0.9)
+    lit = gradient(t, blend("#ffffff", t.accent, 0.18), blend("#ffffff", t.accent_2, 0.18))
+    down = gradient(t, blend("#000000", t.accent, 0.12), blend("#000000", t.accent_2, 0.12))
     return f"""
-QMainWindow {{ background: {ground}; }}
-QMainWindow > QWidget, QWidget#sidebar_container, QListWidget#sidebar, QWidget#content, QWidget#support_bar {{
+QWidget:window {{ background-color: {t.bg_surface}; }}
+QMainWindow {{ background-color: {t.bg_app}; }}
+QDialog, QMessageBox {{ background-color: {t.bg_surface}; }}
+QToolTip {{ background-color: {t.bg_raised}; border: 1px solid {t.border_subtle}; border-radius: 8px; padding: 7px 10px; }}
+QWidget#sidebar_container, QListWidget#sidebar, QWidget#content, QWidget#support_bar, QWidget#top_bar {{
     background: transparent;
 }}
-QListWidget#sidebar {{ padding: 8px 0 0 4px; }}
+QListWidget#sidebar {{ padding: 6px 0 0 4px; border: none; }}
 QListWidget#sidebar:focus {{ border: none; }}
-QPushButton#sidebar_help {{ background: transparent; border: none; border-radius: 8px; padding: 9px 4px; text-align: center; }}
-QWidget#top_bar {{ background: transparent; }}
-QWidget#top_bar QLabel {{ background: transparent; }}
-QLabel#page_title {{ font-size: 15pt; font-weight: 600; }}
-QLabel#page_purpose {{ color: {t.text_secondary}; font-size: 9pt; }}
-QLabel#headline {{ font-size: 15pt; font-weight: 600; padding: 6px 0 0 0; }}
-QStackedWidget {{ background-color: {t.bg_surface}; border-top-left-radius: 14px; border-top: 1px solid {t.border_subtle};
-    border-left: 1px solid {t.border_subtle}; }}
-QStackedWidget > QWidget {{ background: transparent; }}
-QListView#imageGrid {{ background-color: {t.bg_surface}; }}
-QPushButton[chip="true"], QPushButton#job_chip {{
-    background-color: {t.bg_raised}; border: 1px solid transparent; border-radius: 15px; min-height: 28px; padding: 0 13px;
+QPushButton#sidebar_help {{ background: transparent; border: none; border-radius: 10px; padding: 9px 4px; text-align: center; }}
+QLabel#page_title {{ font-size: 21pt; font-weight: 700; }}
+QLabel#page_purpose {{ color: {t.text_secondary}; font-size: 10pt; }}
+QLabel#hero_title {{ font-size: 25pt; font-weight: 700; }}
+QLabel[surface="image"] {{ background: transparent; }}
+QLabel#hint, QLabel#hint[role="secondary"] {{ font-size: 9.5pt; }}
+QStackedWidget {{ background: transparent; border: none; }}
+QStackedWidget#pages {{
+    background-color: {pane}; border-top-left-radius: 22px;
+    border-top: 1px solid {top}; border-left: 1px solid {line};
 }}
-QPushButton[chip="true"]:hover, QPushButton#job_chip:hover {{ background-color: {t.bg_hover}; }}
-QPushButton[chip="true"]:focus, QPushButton#job_chip:focus {{ border: 1px solid {t.focus}; padding: 0 13px; }}
+QStackedWidget > QWidget {{ background: transparent; }}
+
+/* ---- cards ---- */
+QGroupBox {{
+    background-color: {card}; border: 1px solid {line}; border-radius: 16px;
+    margin-top: 0; padding: 40px 12px 10px 12px; font-size: 12.5pt;
+}}
+QGroupBox::title {{
+    subcontrol-origin: border; subcontrol-position: top left; left: 14px; top: 11px; padding: 0;
+    background: transparent;
+}}
+QFrame#card, QWidget#card {{ background-color: {card}; border: 1px solid {line}; border-radius: 16px; }}
+QToolButton#section_toggle {{ font-size: 12.5pt; font-weight: 700; padding: 8px 0; color: {t.text_primary}; }}
+
+/* ---- buttons ---- */
+QPushButton {{
+    background-color: {glass(t, 0.08)}; border: 1px solid {line}; border-radius: 11px; padding: 7px 15px; font-weight: 600;
+}}
+QPushButton:hover {{ background-color: {glass(t, 0.15)}; border-color: {rgba(t.text_primary, 0.26)}; }}
+QPushButton:pressed {{ background-color: {glass(t, 0.05)}; }}
+QPushButton:focus {{ border: 2px solid {t.focus}; padding: 6px 14px; }}
+QPushButton:disabled {{ background-color: {glass(t, 0.03)}; border-color: transparent; }}
+QPushButton[variant="primary"] {{
+    background-color: {gradient(t)}; color: {t.text_on_accent}; border: none; font-weight: 700; padding: 8px 20px;
+}}
+QPushButton[variant="primary"]:hover {{ background-color: {lit}; }}
+QPushButton[variant="primary"]:pressed {{ background-color: {down}; }}
+QPushButton[variant="primary"]:focus {{ border: 2px solid {t.text_primary}; padding: 6px 18px; }}
+QPushButton[variant="primary"]:disabled {{ background-color: {glass(t, 0.05)}; color: {t.text_disabled}; }}
+QPushButton[variant="danger"] {{
+    background-color: {rgba(t.danger, 0.16)}; color: {t.danger}; border: 1px solid {rgba(t.danger, 0.45)}; padding: 7px 15px;
+}}
+QPushButton[variant="danger"]:hover {{ background-color: {t.danger}; color: {t.text_on_accent}; }}
+QPushButton[variant="danger"]:disabled {{ background-color: {glass(t, 0.03)}; color: {t.text_disabled}; border-color: transparent; }}
+QPushButton[variant="ghost"] {{ background: transparent; border: 1px solid transparent; font-weight: 500; }}
+QPushButton[variant="ghost"]:hover {{ background-color: {over}; }}
+QPushButton[btnSize="large"] {{ font-size: 13pt; border-radius: 14px; }}
+QPushButton[quiet="true"] {{ background-color: transparent; border-color: transparent; font-weight: 500; padding: 5px 10px; }}
+QPushButton[quiet="true"]:hover {{ background-color: {over}; }}
+QPushButton[quiet="true"]:focus {{ border: 2px solid {t.focus}; padding: 4px 9px; }}
+QToolButton {{ border-radius: 9px; }}
+QToolButton:hover {{ background-color: {over}; }}
+QToolButton#help_dot {{ background-color: {glass(t, 0.07)}; border: 1px solid transparent; border-radius: 12px; }}
+QPushButton[chip="true"], QPushButton#job_chip {{
+    background-color: {glass(t, 0.07)}; border: 1px solid {line}; border-radius: 18px; min-height: 34px; padding: 0 16px;
+}}
+QPushButton[chip="true"]:hover, QPushButton#job_chip:hover {{ background-color: {glass(t, 0.15)}; }}
+QPushButton[chip="true"]:focus, QPushButton#job_chip:focus {{ border: 1px solid {t.focus}; padding: 0 16px; }}
 QPushButton[chip="true"]::menu-indicator {{ image: none; width: 0; }}
-QPushButton#job_chip {{ background-color: {t.accent_subtle}; font-weight: 600; min-height: 30px; padding-bottom: 3px; }}
-QPushButton {{ background-color: {quiet}; border-color: {t.border_subtle}; border-radius: 8px; }}
-QPushButton:hover {{ border-color: {t.border_strong}; }}
-QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QAbstractSpinBox {{ border-radius: 8px; }}
-QGroupBox {{ background-color: {blend(t.text_primary, t.bg_surface, 0.025)}; border: none; border-radius: 12px; }}
+QPushButton#job_chip {{ background-color: {rgba(t.accent, 0.16)}; border-color: {rgba(t.accent, 0.40)}; font-weight: 700; padding-bottom: 3px; }}
+
+/* ---- fields ---- */
+QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QComboBox, QAbstractSpinBox, QSpinBox, QDoubleSpinBox {{
+    background-color: {field}; border: 1px solid {line}; border-radius: 11px; padding: 5px 11px;
+}}
+QLineEdit:hover, QPlainTextEdit:hover, QTextEdit:hover, QComboBox:hover, QAbstractSpinBox:hover {{ border-color: {rgba(t.text_primary, 0.28)}; }}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QComboBox:focus, QComboBox:on {{ border: 2px solid {t.accent}; padding: 4px 10px; }}
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled,
+QComboBox:disabled {{ background-color: {glass(t, 0.03)}; border-color: transparent; }}
+QLineEdit[error="true"] {{ border: 1px solid {t.danger}; }}
+QComboBox QAbstractItemView {{ background-color: {t.bg_raised}; border: 1px solid {t.border_subtle}; border-radius: 10px; }}
+QCheckBox::indicator, QGroupBox::indicator {{ width: 18px; height: 18px; border-radius: 6px; }}
+QCheckBox::indicator, QRadioButton::indicator, QGroupBox::indicator {{ background-color: {field}; border: 1px solid {rgba(t.text_primary, 0.38)}; }}
+QCheckBox::indicator:checked, QGroupBox::indicator:checked {{ background-color: {gradient(t)}; border: 1px solid {t.accent}; }}
+QSlider::groove:horizontal {{ background: {over}; }}
+QSlider::sub-page:horizontal {{ background: {gradient(t)}; }}
+QSlider::handle:horizontal {{ width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; background: #ffffff; border: none; }}
+QProgressBar {{ background-color: {over}; border: none; border-radius: 5px; }}
+QProgressBar::chunk {{ background-color: {gradient(t)}; border-radius: 5px; }}
+
+/* ---- lists and tabs ---- */
+QListView, QTreeView, QTableView, QListWidget, QTreeWidget, QTableWidget {{
+    background-color: {glass(t, 0.03)}; alternate-background-color: {glass(t, 0.05)}; border: 1px solid {line}; border-radius: 14px;
+}}
+QListView::item, QListWidget::item, QTreeWidget::item {{ border-radius: 8px; padding: 5px 7px; }}
+QListView::item:hover, QTreeView::item:hover, QTableView::item:hover {{ background-color: {over}; }}
+QListView::item:selected, QTreeView::item:selected, QTableView::item:selected {{ background-color: {rgba(t.accent, 0.20)}; }}
+QListView#imageGrid, QListView#imageGrid:focus {{ background: transparent; border: none; border-radius: 0; }}
+QHeaderView::section, QTableView QTableCornerButton::section {{ background-color: {t.bg_surface}; }}
+TagBubble {{ background-color: {rgba(t.accent, 0.12)}; border: 1px solid {rgba(t.accent, 0.30)}; border-radius: 13px; }}
+QTabWidget::pane {{ background-color: transparent; border: none; top: 0; }}
+QTabBar::tab {{ border: none; border-radius: 11px; padding: 8px 15px; margin: 2px 4px 8px 0; font-weight: 600; }}
+QTabBar::tab:hover {{ background-color: {glass(t, 0.07)}; }}
+QTabBar::tab:selected {{ background-color: {glass(t, 0.13)}; border: none; }}
+QTabBar::tab:selected:focus {{ border: 2px solid {t.focus}; padding: 6px 13px; }}
 QSplitter::handle {{ background-color: transparent; }}
-QSplitter::handle:horizontal {{ width: 8px; }}
-QSplitter::handle:vertical {{ height: 8px; }}
-QProgressBar {{ border: none; border-radius: 4px; }}
+QSplitter::handle:horizontal {{ width: 12px; }}
+QSplitter::handle:vertical {{ height: 12px; }}
+QScrollBar:vertical {{ width: 10px; }}
+QScrollBar:horizontal {{ height: 10px; }}
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background: {rgba(t.text_primary, 0.20)}; border-radius: 3px; }}
+QScrollBar::handle:hover {{ background: {rgba(t.text_primary, 0.42)}; }}
+QMenu {{ background-color: {t.bg_raised}; border: 1px solid {t.border_subtle}; border-radius: 12px; padding: 7px; }}
+QMenu::item {{ border-radius: 8px; padding: 7px 26px 7px 13px; }}
+QDialog#palette {{ border: 1px solid {rgba(t.accent, 0.55)}; border-radius: 18px; }}
 """
 
 

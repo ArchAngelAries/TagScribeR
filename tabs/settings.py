@@ -60,7 +60,7 @@ class SettingsTab(QWidget):
             "sizes settle after a restart.\n"
             "TagScribeR dark and TagScribeR light are the app's own new themes: calmer colours, one accent colour, "
             "text on panels and on the accent colour checked for contrast, and a light theme for the main panels "
-            "and controls (the image grid and the inspector preview keep their dark colours for now).\n"
+            "and controls.\n"
             "The dark_... and light_... entries are the classic themes. dark_teal is the look TagScribeR always had.")
         self.combo_theme.currentIndexChanged.connect(self._on_theme)
         f_app.addRow("Theme:", self.combo_theme)
@@ -70,10 +70,11 @@ class SettingsTab(QWidget):
             self.combo_layout.addItem(label, value)
         self.combo_layout.setCurrentIndex(max(0, self.combo_layout.findData(self.cfg.get(shell.KEY))))
         self.combo_layout.setToolTip(
-            "Classic: the sidebar and toolbars TagScribeR always had.\n"
+            "Classic: the sidebar, toolbars and square grid TagScribeR had before.\n"
             "Studio: a narrow rail and one bar on top with the open folder, what is left to caption or save, the running "
-            "job and search. Pictures and forms get the room. It is drawn with TagScribeR dark or light, so choosing it "
-            "also switches a classic theme to TagScribeR dark; going back to Classic brings your theme back.")
+            "job and search. Pictures are shown in their own shape, and a soft light behind the app takes its colours "
+            "from the picture you picked. It is drawn with TagScribeR dark or light, so choosing it "
+            "also switches a classic theme to one of them; going back to Classic brings your theme back.")
         self.combo_layout.currentIndexChanged.connect(self._on_layout)
         f_app.addRow("Layout:", self.combo_layout)
         self.combo_motion = QComboBox()

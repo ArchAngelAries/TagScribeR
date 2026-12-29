@@ -20,6 +20,9 @@ def app():
 @pytest.fixture
 def window(app):
     import main
+    from core.config import settings
+    settings().update({"ui.layout": "classic", "ui.theme": "dark_teal.xml", "ui.classic_theme": ""})
+    theme.set_studio(False)
     w = main.MainWindow()
     w.show()
     yield w
@@ -92,6 +95,7 @@ def test_the_run_in_plain_words():
 def test_cards_are_measured_in_the_font_they_are_drawn_with(window):
     b = window.tab_gallery.browser
     _choose(window, "studio")
+    _choose(window, "classic")
     QtWidgets.QApplication.processEvents()
     fm = b.delegate._metrics()[0]
     assert b.delegate._font.family() == b.view.font().family()

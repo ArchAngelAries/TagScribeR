@@ -455,13 +455,17 @@ thumbnails and slightly larger caption text.</li>
 shorter (the size is remembered), double-click it for the usual size. A one-line field has a button at its right end
 that opens the text in a large editor; <b>F4</b> does the same.</li>
 <li><b>Themes</b> — light and dark themes in Settings → Appearance → Theme. A theme applies at once, without a
-restart. <i>TagScribeR dark</i> and <i>TagScribeR light</i> are the new themes with larger, clearer controls;
-<i>dark_teal</i> is the classic look and stays the default, and the other classic themes stay available.</li>
-<li><b>Studio layout</b>: Settings → Appearance → Layout. A narrow rail replaces the sidebar, and one bar on top
+restart. <i>TagScribeR dark</i> (what opens) and <i>TagScribeR light</i> are the app's own themes;
+<i>dark_teal</i> and the other classic themes stay available.</li>
+<li><b>Studio layout</b>: what TagScribeR opens with. A narrow rail replaces the sidebar, and one bar on top
 shows the open folder (click it to switch), how many pictures there are, how many still need a caption or a save
-(click a number to see just those), the running job with its progress, and search. During training the run is also
-told in one sentence: step, epoch and time left. <i>Classic</i> is the layout TagScribeR always had and stays the
-default; you can switch at any time and nothing else changes.</li>
+(click a number to see just those), the running job with its progress, and search. Every picture is shown in its own
+shape; point at one for its name and size, and tick <b>Captions</b> to read the captions under them. The soft light
+behind the app takes its colours from the picture you picked. The Train tab has a dashboard: how far the run is, the
+time left, speed, loss, and the graphics card's heat and clock (orange when heat is slowing the card down); the
+console is under <b>Log</b>.</li>
+<li><b>Classic layout</b>: Settings → Appearance → Layout → Classic brings back the sidebar, the square grid and the
+theme you had before. You can switch at any time and nothing else changes.</li>
 <li><b>Motion</b>: zooming the grid keeps the picture under the pointer in place, and scrolling, sections and pages
 glide. <i>Follow the system</i> obeys Windows' Animation effects switch; <i>Off</i> makes everything arrive at once.</li>
 <li><b>Scrolling never changes a setting.</b> The mouse wheel over a dropdown, number box or slider scrolls the
@@ -1020,8 +1024,8 @@ plain model at 20 steps and CFG 4.5 with the model card's negative prompt.</li>
 <h2>Settings</h2>
 <ul>
 <li><b>Appearance</b> — theme and interface scale. Settings → Appearance → Theme changes the look at once, without a
-restart. <i>TagScribeR dark</i> and <i>TagScribeR light</i> are the new themes with larger, clearer controls;
-<i>dark_teal</i> is the classic look and stays the default, and the other classic themes stay available.</li>
+restart. <i>TagScribeR dark</i> (what opens) and <i>TagScribeR light</i> are the app's own themes;
+<i>dark_teal</i> and the other classic themes stay available.</li>
 <li><b>AI defaults</b> — unload an idle model after N minutes; run the tagger on GPU or CPU.</li>
 <li><b>Model folders</b> — extra folders to scan for vision models (subfolders included). Stability Matrix is detected automatically.</li>
 <li><b>Quick tags</b> — manage the Gallery's quick-tag list.</li>

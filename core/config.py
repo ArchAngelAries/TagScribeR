@@ -23,13 +23,14 @@ from core.caption_io import atomic_write_text, read_text_file
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 DEFAULTS: dict[str, Any] = {
     # Appearance
-    "ui.theme": "dark_teal.xml",
+    "ui.theme": "tagscriber_dark",
+    "ui.classic_theme": "dark_teal.xml",   # the theme Classic comes back to
     "ui.thumbnail_size": 220,
-    "ui.layout": "classic",          # classic | studio (tabs/shell.py)
+    "ui.layout": "studio",           # studio | classic (tabs/shell.py)
     "ui.motion": "auto",             # auto (follow the system) | on | off (tabs/motion.py)
     "ui.text_heights": {},           # text boxes the user made taller or shorter (tabs/expand.py)
     "health.resolution": 1024,
@@ -169,7 +170,14 @@ class Settings:
         version = data.get("_schema", 0)
         if not isinstance(version, int):
             version = 0
-        # Future schema changes go here as `if version < N: ...; version = N`.
+        # Schema changes go here as `if version < N: ...`.
+        if version < 2 and data.get("ui.layout") != "studio":
+            # The Studio look opens for everyone once. The theme in use is kept for Classic, one click away in Settings.
+            old = str(data.get("ui.theme") or "dark_teal.xml")
+            data["ui.layout"] = "studio"
+            data["ui.classic_theme"] = "" if old.startswith("tagscriber_") else old
+            if not old.startswith("tagscriber_"):
+                data["ui.theme"] = "tagscriber_light" if old.startswith("light_") else "tagscriber_dark"
         data["_schema"] = SCHEMA_VERSION
         return data
 

@@ -143,7 +143,8 @@ class DatasetBrowser(QWidget):
         self.slider.setToolTip("Thumbnail size — also Ctrl + mouse wheel over the grid, Ctrl+= / Ctrl+- / Ctrl+0")
         self.slider.valueChanged.connect(self._zoom_to)
         bar2.addWidget(self.chk_captions)
-        bar2.addWidget(QLabel("Size"))
+        self.lbl_size = QLabel("Size")
+        bar2.addWidget(self.lbl_size)
         bar2.addWidget(self.slider)
         lay.addLayout(bar2)
 
@@ -183,7 +184,11 @@ class DatasetBrowser(QWidget):
         self._glide = WheelGlide(self.view)
         self._size_save_timer = QTimer(self, singleShot=True, interval=600)
         self._size_save_timer.timeout.connect(lambda: ctx.cfg.set(self.size_key, self.slider.value()))
+        self._empty = None                      # the Studio layout's opening screen
+        self._come = Spring(self, self._hover_step, response=0.22, tolerance=0.02)
         self._set_card_size(self.slider.value())
+        for sig in (self._proxy.layoutChanged, self._proxy.modelReset, self._proxy.rowsInserted, self._proxy.rowsRemoved):
+            sig.connect(self._wall_changed)
 
         ctx.session_changed.connect(self._on_session_changed)
         ctx.dirty_changed.connect(self.update_status)
@@ -257,6 +262,10 @@ class DatasetBrowser(QWidget):
         if folder:
             self.ctx.open_folder(folder, self.chk_recursive.isChecked(), self)
 
+    def open_recent(self, folder: str) -> None:
+        if self.ctx.confirm_discard(self):
+            self.ctx.open_folder(folder, self.chk_recursive.isChecked(), self)
+
     def _fill_recent_menu(self):
         menu = self.btn_recent.menu()
         menu.clear()
@@ -275,9 +284,54 @@ class DatasetBrowser(QWidget):
             self.ensure_fresh()
         else:
             self._status_pending = True
+        if self._empty is not None:
+            self._empty.refresh(self.delegate.wall is not None)
         self.selection_changed.emit([])
 
+    # ------------------------------------------------------------------ the picture wall (Studio layout)
+    def set_studio(self, on: bool) -> None:
+        """Studio shows every picture in its own shape; Classic keeps the grid of equal squares."""
+        if on == (self.delegate.wall is not None):
+            return
+        from tabs.workspace.wall import Wall
+        self.delegate.wall = Wall(self.view, ENTRY_ROLE) if on else None
+        self.view.setUniformItemSizes(not on)
+        self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn if on else Qt.ScrollBarAsNeeded)   # a steady width
+        self.lbl_size.setVisible(not on)
+        if on and self._empty is None:
+            from tabs.studio import EmptyState
+            self._empty = EmptyState(self)
+        if self._empty is not None:
+            self._empty.refresh(on)
+        self._set_card_size(self.delegate.card_width)
+
+    def _wall_changed(self, *_):
+        if self.delegate.wall is not None:
+            self.delegate.wall.stale = True
+
+    def _hover_to(self, pos) -> None:
+        index = self.view.indexAt(pos) if pos is not None else QModelIndex()
+        old = self.delegate.hover[0]
+        if (old is None and not index.isValid()) or (old is not None and old == index):
+            return
+        if old is not None and old.isValid():
+            self.view.update(QModelIndex(old))
+        self._come.stop()
+        self._come.value = 0.0
+        self.delegate.hover = (QPersistentModelIndex(index) if index.isValid() else None, 0.0)
+        if index.isValid():
+            self._come.to(1.0)
+
+    def _hover_step(self, value: float) -> None:
+        index = self.delegate.hover[0]
+        if index is not None and index.isValid():
+            self.delegate.hover = (index, value)
+            self.view.update(QModelIndex(index))
+
     def _on_dimensions(self, _keys):
+        if self.delegate.wall is not None:
+            self.delegate.wall.stale = True
+            self.view.scheduleDelayedItemsLayout()
         if self._proxy.query.needs_info or "flag:" in self._proxy.query_text or self.combo_sort.currentText() in (
                 "Width", "Height", "Megapixels", "Aspect ratio"):
             self._proxy.invalidate()
@@ -289,19 +343,24 @@ class DatasetBrowser(QWidget):
     # ------------------------------------------------------------------ view
     def _set_card_size(self, w: int):
         self.delegate.set_card_width(w)
-        self.view.setGridSize(QSize(w, w + self.delegate.text_height()))
+        if self.delegate.wall is not None:
+            self.delegate.wall.height = max(60, round(w * 0.86))
+            self.view.setGridSize(QSize())
+        else:
+            self.view.setGridSize(QSize(w, w + self.delegate.text_height()))
         self.view.doItemsLayout()
         self._size_save_timer.start()
 
     def _fit_text(self):
         """The caption's lines are as tall as the theme's font: size the cards again when that changed."""
         w = self.delegate.card_width
-        if self.view.gridSize().height() != w + self.delegate.text_height():
+        if self.delegate.wall is not None or self.view.gridSize().height() != w + self.delegate.text_height():
             self._set_card_size(w)
 
     def _zoom_to(self, w: int):
         """Glide to a card size, keeping the picture under the pointer (or in the middle) where it is."""
-        if not self.view.isVisible():
+        many = self.delegate.wall is not None and self._proxy.rowCount() > 1500      # rows of shapes: one step
+        if not self.view.isVisible() or many:
             self._zoom.stop()
             self._zoom.value = self._zoom.target = float(w)
             self._set_card_size(w)
@@ -340,6 +399,11 @@ class DatasetBrowser(QWidget):
     def eventFilter(self, obj, event):
         if obj is self.view and event.type() in (QEvent.FontChange, QEvent.StyleChange):
             QTimer.singleShot(0, self, self._fit_text)         # once the new font is in force
+        if obj is self.view.viewport() and event.type() == QEvent.Resize and self._empty is not None:
+            self._empty.setGeometry(obj.rect())
+        if obj is self.view.viewport() and self.delegate.wall is not None and event.type() in (
+                QEvent.MouseMove, QEvent.Leave):
+            self._hover_to(event.position().toPoint() if event.type() == QEvent.MouseMove else None)
         if obj is self.view.viewport() and event.type() == QEvent.Wheel and event.modifiers() & Qt.ControlModifier:
             self.zoom(1 if event.angleDelta().y() > 0 else -1)
             return True

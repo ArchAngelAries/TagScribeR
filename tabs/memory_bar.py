@@ -67,9 +67,34 @@ class _Segment(QWidget):
                 (a.red(), b.red()), (a.green(), b.green()), (a.blue(), b.blue()))))
         return max(("#0b0d0f", "#ffffff"), key=lambda c: min(theme.contrast(c, s) for s in samples))
 
+    def _paint_gauge(self, p: QPainter, w: int, h: int) -> None:
+        """Studio: the figures, and under them a slim line of light. Amber when nearly full."""
+        p.setRenderHint(QPainter.Antialiasing)
+        frac = max(0.0, min(1.0, self.used / self.total)) if self.available and self.total else 0.0
+        full = frac >= 0.92
+        p.setPen(theme.qcolor("warning" if full else "text_secondary"))
+        p.drawText(QRectF(2, 0, w - 4, h - 7), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        track = QRectF(2, h - 6, w - 4, 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(theme.qcolor("text_primary", 26))
+        p.drawRoundedRect(track, 2, 2)
+        if frac:
+            g = QLinearGradient(track.topLeft(), track.topRight())
+            g.setColorAt(0, theme.qcolor("warning" if full else "accent"))
+            g.setColorAt(1, theme.qcolor("warning" if full else "accent_2"))
+            p.setBrush(g)
+            p.drawRoundedRect(QRectF(track.left(), track.top(), max(4.0, track.width() * frac), 4), 2, 2)
+        if self.peak and self.total:
+            p.setBrush(theme.qcolor("text_primary"))
+            x = track.left() + track.width() * min(1.0, self.peak / self.total)
+            p.drawRoundedRect(QRectF(x - 1, h - 9, 2, 9), 1, 1)
+
     def paintEvent(self, _event):
         p = QPainter(self)
         w, h = self.width(), self.height()
+        if theme.is_studio():
+            self._paint_gauge(p, w, h)
+            return
         p.fillRect(0, 0, w, h, theme.qcolor("bar_track"))
         font = QFont(self.font())
         font.setBold(bool(self.available))
@@ -84,11 +109,7 @@ class _Segment(QWidget):
         grad.setColorAt(0.0, self.c_start)
         grad.setColorAt(1.0, self.c_end)
         fill = QRectF(0, 1, w * frac, h - 2)
-        if theme.is_studio():               # quiet until it matters: one tint, amber when nearly full
-            p.fillRect(fill, QColor(theme.blend(theme.color("warning" if frac >= 0.92 else "accent"),
-                                                theme.color("bar_track"), 0.32)))
-        else:
-            p.fillRect(fill, grad)
+        p.fillRect(fill, grad)
         if self.peak and self.total:
             px = int(w * max(0.0, min(1.0, self.peak / self.total)))
             p.setPen(QPen(theme.qcolor("bar_text"), 2))
@@ -96,9 +117,7 @@ class _Segment(QWidget):
         # the figures cross the fill and the empty track: each part is written in the colour that reads on it
         for clip, key in ((fill, "bar_text_on_fill"), (QRectF(fill.right(), 0, w - fill.right(), h), "bar_text")):
             p.setClipRect(clip)
-            if theme.is_studio():
-                p.setPen(theme.qcolor("bar_text"))
-            elif key == "bar_text_on_fill" and not theme.is_legacy():
+            if key == "bar_text_on_fill" and not theme.is_legacy():
                 p.setPen(QColor(self._text_on_fill(w, fill.right(), p.fontMetrics().horizontalAdvance(self.text()))))
             else:
                 p.setPen(theme.qcolor(key))
@@ -121,6 +140,7 @@ class MemoryBar(QWidget):
                             "not only TagScribeR.")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(18)
         lay.addWidget(self.vram, 1)
         lay.addWidget(self.ram, 1)
         self._timer = QTimer(self)
@@ -160,10 +180,11 @@ class MemoryStrip(QWidget):
         self.bar = MemoryBar(reader)
         self.btn = QPushButton()
         self.btn.setFlat(True)
+        theme.set_variant(self.btn, "ghost")
         self.btn.setToolTip("Show or hide the VRAM / RAM bars. Peaks are still tracked while hidden.")
         self.btn.clicked.connect(self.toggle)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(8, 3, 8, 3)
+        lay.setContentsMargins(12, 3, 8, 3)
         lay.addWidget(self.bar, 1)
         lay.addWidget(self.btn)
         # the key was training.stats_bar_visible while the bar lived in the Train tab

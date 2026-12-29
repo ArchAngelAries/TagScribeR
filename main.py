@@ -39,7 +39,8 @@ class MainWindow(QMainWindow):
         if icon:
             self.setWindowIcon(QIcon(str(icon)))
 
-        central = QWidget()
+        from tabs.ambient import Ambient, PictureLight
+        central = self.ambient = Ambient()         # paints the light behind the Studio layout; plain otherwise
         self.setCentralWidget(central)
         main_layout = QHBoxLayout(central)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -77,6 +78,7 @@ class MainWindow(QMainWindow):
         sidebar_layout.addWidget(self.support_bar)
 
         self.stack = QStackedWidget()
+        self.stack.setObjectName("pages")
         self.tab_gallery = GalleryTab()
         self.tab_caption = CaptionTab()
         self.tab_editor = EditorTab()
@@ -107,6 +109,10 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(right, 1)
         self.sidebar.setCurrentRow(0)
         self.setup_hotkeys()
+        from tabs.workspace.context import workspace
+        self.picture_light = PictureLight(central, workspace(), [
+            t.browser for t in (self.tab_gallery, self.tab_caption, self.tab_editor, self.tab_datasets)
+            if getattr(t, "browser", None) is not None])
         shell.attach(self)
 
     def change_tab(self, index):
@@ -282,6 +288,8 @@ def main():
     from tabs.common import install_wheel_guard
     from tabs import expand
     app._expander = expand.install(app)     # every text field can be made larger
+    from tabs.ambient import install_title_bars
+    app._title_bars = install_title_bars(app)       # a dark theme has a dark title bar
     install_wheel_guard(app)            # a scrolling wheel never changes a setting it passes over
     icon = paths.resource("logo.ico") or paths.resource("logo.png")
     if icon:

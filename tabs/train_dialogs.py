@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QPainter, QPen, QPixmap
+from PySide6.QtGui import QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
@@ -63,6 +63,8 @@ class LossChart(QWidget):
 
     # ---- geometry ---------------------------------------------------------------------------------
     def _plot_rect(self):
+        if theme.is_studio():
+            return self.rect().adjusted(54, 24, -58, -30)
         return self.rect().adjusted(40, 10, -40, -22)
 
     def _epoch_span(self):
@@ -115,14 +117,48 @@ class LossChart(QWidget):
         return (f"step {s} · epoch {ep} · loss {loss:.4f} (smoothed {self._smoothed()[i]:.4f})"
                 + (f" · LR {lr:.2e}" if lr else ""))
 
+    @staticmethod
+    def _glow_line(p, pts, r):
+        """The curve as a band of light: a soft halo, a bright line, and its colour fading out underneath."""
+        if len(pts) < 2:
+            return
+        path = QPainterPath(pts[0])
+        for q in pts[1:]:
+            path.lineTo(q)
+        under = QPainterPath(path)
+        under.lineTo(pts[-1].x(), r.bottom())
+        under.lineTo(pts[0].x(), r.bottom())
+        fade = QLinearGradient(0, r.top(), 0, r.bottom())
+        fade.setColorAt(0, theme.qcolor("accent", 90))
+        fade.setColorAt(1, theme.qcolor("accent_2", 0))
+        p.fillPath(under, fade)
+        along = QLinearGradient(r.left(), 0, r.right(), 0)
+        along.setColorAt(0, theme.qcolor("accent"))
+        along.setColorAt(1, theme.qcolor("accent_2"))
+        p.setPen(QPen(theme.qcolor("accent", 46), 8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(path)
+        p.setPen(QPen(along, 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(path)
+
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = self._plot_rect()
         c = theme.qcolor                                     # the chart's colours follow the theme (tabs/theme.py)
-        p.fillRect(self.rect(), c("chart_bg"))
-        p.setPen(c("chart_frame"))
-        p.drawRect(r)
+        studio = theme.is_studio()
+        if studio:
+            p.setPen(c("text_primary", 26))
+            p.setBrush(c("text_primary", 10))
+            p.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 16, 16)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(c("text_primary", 20), 1))
+            for i in range(5):
+                y = r.top() + r.height() * i / 4
+                p.drawLine(QPointF(r.left(), y), QPointF(r.right(), y))
+        else:
+            p.fillRect(self.rect(), c("chart_bg"))
+            p.setPen(c("chart_frame"))
+            p.drawRect(r)
         steps = self.steps["points"] if self.steps else []
         if not self.points and not steps:
             p.setPen(c("chart_muted"))
@@ -158,11 +194,11 @@ class LossChart(QWidget):
                     p.setPen(c("chart_faint"))
                     p.drawText(QPointF(x + 2, r.bottom() - 3), f"e{e}")
         p.setPen(c("chart_text"))
-        p.drawText(2, r.top() + 10, f"{hi:.4f}")
-        p.drawText(2, r.bottom(), f"{lo:.4f}")
-        p.drawText(r.left(), self.height() - 4, f"step {x0:g}" if steps else f"epoch {x0:g}")
+        p.drawText(r.left() - 38 - 8 * studio, r.top() + 10, f"{hi:.4f}")
+        p.drawText(r.left() - 38 - 8 * studio, r.bottom(), f"{lo:.4f}")
+        p.drawText(r.left(), self.height() - 4 - 6 * studio, f"step {x0:g}" if steps else f"epoch {x0:g}")
         right = f"step {x1:g}" if steps else f"epoch {x1:g}"
-        p.drawText(r.right() - 10 - p.fontMetrics().horizontalAdvance(right), self.height() - 4, right)
+        p.drawText(r.right() - 10 - p.fontMetrics().horizontalAdvance(right), self.height() - 4 - 6 * studio, right)
         if lrs:
             p.setPen(QPen(c("chart_lr"), 1, Qt.DashLine))
             pts = [xy(x, v, lr_lo, lr_hi) for x, v in lr_pts]
@@ -174,13 +210,19 @@ class LossChart(QWidget):
             raw = [xy(pt[0], pt[2], lo, hi) for pt in steps]
             for a, b in zip(raw, raw[1:]):
                 p.drawLine(a, b)
-            p.setPen(QPen(c("chart_smooth"), 2))
             sm = [xy(pt[0], v, lo, hi) for pt, v in zip(steps, self._smoothed())]
-            for a, b in zip(sm, sm[1:]):
-                p.drawLine(a, b)
+            if studio:
+                self._glow_line(p, sm, r)
+            else:
+                p.setPen(QPen(c("chart_smooth"), 2))
+                for a, b in zip(sm, sm[1:]):
+                    p.drawLine(a, b)
         p.setPen(QPen(c("chart_avg"), 2))
         pts = [xy(x, l, lo, hi) for x, l, _ in avg]
-        if not steps:
+        if not steps and studio:
+            self._glow_line(p, pts, r)
+            p.setPen(QPen(c("chart_avg"), 2))
+        elif not steps:
             for a, b in zip(pts, pts[1:]):
                 p.drawLine(a, b)
         for pt in pts:

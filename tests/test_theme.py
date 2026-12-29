@@ -190,10 +190,10 @@ def settings_tab(app, monkeypatch):
     tab.deleteLater()
 
 
-def test_settings_lists_every_theme_and_defaults_to_dark_teal(settings_tab):
+def test_settings_lists_every_theme_and_opens_in_the_own_dark_one(settings_tab):
     combo = settings_tab.combo_theme
     assert [combo.itemData(i) for i in range(combo.count())] == [v for _l, v in theme.theme_choices()]
-    assert combo.currentData() == "dark_teal.xml" == settings_tab.cfg.get("ui.theme")
+    assert combo.currentData() == "tagscriber_dark" == settings_tab.cfg.get("ui.theme")
     assert "TagScribeR dark" in combo.toolTip() and "dark_teal" in combo.toolTip()
 
 

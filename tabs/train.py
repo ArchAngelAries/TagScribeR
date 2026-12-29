@@ -866,8 +866,12 @@ class TrainTab(QWidget):
 
     # ======================================================================================== run side
     def _build_run_panel(self) -> QWidget:
+        from tabs.studio import HeatWatch, RunHero
         w = QWidget()
         lay = QVBoxLayout(w)
+        self.hero = RunHero()                   # the Studio layout's dashboard; Classic has the plain lines below
+        self.heat = HeatWatch()
+        lay.addWidget(self.hero)
         row = QHBoxLayout()
         self.btn_start = QPushButton("🚀 Start Training")
         self.btn_start.setToolTip("Check the settings, freeze them into the run folder and start (Ctrl+Enter). While "
@@ -900,6 +904,7 @@ class TrainTab(QWidget):
                                ("📂 Open run folder", "Checkpoints, samples and logs of this run", self.open_run_folder)):
             b = QPushButton(label)
             b.setToolTip(tip)
+            b.setProperty("quiet", True)
             b.clicked.connect(fn)
             row.addWidget(b)
         lay.addLayout(row)
@@ -916,21 +921,18 @@ class TrainTab(QWidget):
         self.btn_slider.clicked.connect(self.open_slider_prompts)
         for b, ic in ((self.btn_sample_now, "camera"), (self.btn_save_now, "save"), (self.btn_slider, "tag")):
             icons.set(b, ic)
+            b.setProperty("quiet", True)
             row.addWidget(b)
         lay.addLayout(row)
-        self.lbl_headline = QLabel()            # the run in one plain sentence (Studio layout)
-        self.lbl_headline.setObjectName("headline")
-        self.lbl_headline.setWordWrap(True)
-        self.lbl_headline.setProperty("studio_only", True)
-        self.lbl_headline.hide()
-        lay.addWidget(self.lbl_headline)
         self._last_step = None
         self.lbl_status = QLabel("Idle")
         self.lbl_status.setWordWrap(True)
+        self.lbl_status.setProperty("studio_hides", True)
         lay.addWidget(self.lbl_status)
         self.progress = QProgressBar()
+        self.progress.setProperty("studio_hides", True)
         lay.addWidget(self.progress)
-        tabs = QTabWidget()
+        tabs = self.run_tabs = QTabWidget()
         self.chart = LossChart()
         tabs.addTab(self.chart, "Loss")
         self.samples = QListWidget()
@@ -963,13 +965,13 @@ class TrainTab(QWidget):
             qr.addWidget(b)
         ql.addLayout(qr)
         tabs.addTab(qw, "Queue")
-        split = QSplitter(Qt.Vertical)
+        split = self.run_split = QSplitter(Qt.Vertical)
         split.addWidget(tabs)
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
         self.console.setMaximumBlockCount(4000)
         self.console.setToolTip("The training processes' output (also saved as run.log in the run folder)")
-        cw = QWidget()
+        cw = self.log_panel = QWidget()
         cl = QVBoxLayout(cw)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.addWidget(self.console, 1)
@@ -987,6 +989,43 @@ class TrainTab(QWidget):
         split.setSizes([380, 300])
         lay.addWidget(split, 1)
         return w
+
+    def set_studio(self, on: bool) -> None:
+        """Studio keeps the log behind a tab of its own, so the chart has the room; Classic shows both at once."""
+        at = self.run_tabs.indexOf(self.log_panel)
+        if on and at < 0:
+            self.run_tabs.addTab(self.log_panel, "Log")
+        elif not on and at >= 0:
+            self.run_tabs.removeTab(at)
+            self.run_split.addWidget(self.log_panel)
+            self.log_panel.show()
+            self.run_split.setSizes([380, 300])
+        self._update_hero()
+
+    def _update_hero(self):
+        """The dashboard's words and figures, from the last thing the trainer said."""
+        busy = self.state in (RUNNING, PAUSING)
+        u = self._last_step
+        if busy:
+            self.heat.start()
+        else:
+            self.heat.stop()
+        if busy and self.stage_label() == "Training" and u:
+            left = plain_time(u["eta_text"])
+            title = "Pausing after this epoch" if self.state == PAUSING else f"About {left} left" if left else "Training"
+            tiles = [("Epoch", f"{u['epoch']} of {u['total_epochs']}", ""), ("Speed", u["speed_text"], "")]
+            if u.get("average_loss_text"):
+                tiles.append(("Loss", u["average_loss_text"], ""))
+            self.hero.show_run(title, f"Step {u['step']:,} of {u['total_steps']:,}",
+                               u["step"] / max(1, u["total_steps"]), tiles + self.heat.tiles(), live=True)
+        elif busy:
+            top = self.progress.maximum()
+            self.hero.show_run(self.stage_label() or "Starting", self.lbl_status.text() if top > 1 else "Getting ready",
+                               self.progress.value() / top if top > 1 else None, live=True)
+        else:
+            idle = self.lbl_status.text()
+            self.hero.show_run("Paused" if self.state == PAUSED else "Ready to train",
+                               "Choose a preset and start." if idle == "Idle" else idle)
 
     def _console_progress(self, text):
         """The trainer's `steps: N/total` bar: one console line, replaced by each update (printing it once and never
@@ -1025,6 +1064,7 @@ class TrainTab(QWidget):
         self.btn_resume.setVisible(state == PAUSED)
         self.combo_family.setEnabled(not running)
         self._update_now_buttons()
+        self._update_hero()
 
     def stage_label(self):
         if self.run and self.stage_index < len(self.run.stages):
@@ -1133,6 +1173,7 @@ class TrainTab(QWidget):
     def _start_stage(self):
         label, argv = self.run.stages[self.stage_index]
         self.lbl_status.setText(f"{label}…")
+        self._update_hero()
         self.progress.setRange(0, 0)
         self._console(f"--- {label}")
         from core import paths
@@ -1198,11 +1239,12 @@ class TrainTab(QWidget):
             self.progress.setRange(0, u["total_steps"])
             self.progress.setValue(u["step"])
             self._last_step = u
-            self.lbl_headline.setText(self.headline())
             loss = f" · loss {u['average_loss_text']}" if u.get("average_loss_text") else ""
             self.lbl_status.setText(f"Training - epoch {u['epoch']}/{u['total_epochs']} · step {u['step']}/"
                                     f"{u['total_steps']} · {u['speed_text']} · ETA {u['eta_text']}{loss}"
                                     + (" · pausing after this epoch" if self.state == PAUSING else ""))
+        if k in ("cache", "training"):
+            self._update_hero()
         elif k == "epoch":
             self.chart.add(u["epoch"], u["loss"], u["lr"])
         elif k == "adaptive":
@@ -1265,6 +1307,8 @@ class TrainTab(QWidget):
             self._log_file.close()
             self._log_file = None
         self._set_state(state)
+        if "failed" in message and self.run_tabs.indexOf(self.log_panel) >= 0:
+            self.run_tabs.setCurrentWidget(self.log_panel)       # the reason is in the log
 
     def pause(self):
         if self.run and self.state == RUNNING:

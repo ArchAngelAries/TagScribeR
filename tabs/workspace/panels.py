@@ -196,7 +196,9 @@ class InspectorPanel(QWidget):
                 return  # selection moved on
             img, _ = result
             pm = QPixmap.fromImage(img)
-            self.preview.setPixmap(pm.scaled(self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            from tabs.studio import soft_corners
+            self.preview.setPixmap(soft_corners(
+                pm.scaled(self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)))
 
         run_in_background(lambda: load_qimage(key, size), done,
                           lambda err: self.preview.setText(f"Can't display image:\n{err}"))
